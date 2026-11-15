@@ -1,10 +1,129 @@
 <!DOCTYPE html>
-<html lang="en" class="scroll-smooth dark">
+<html lang="en" class="scroll-smooth dark" prefix="og: https://ogp.me/ns#">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>OpTerm — The Modern SSH Client for Simple Operations</title>
-  <meta name="description" content="OpTerm (by Bezn Project) is an ultra-fast, modern, zero-telemetry desktop SSH workspace equipped with split terminal views, persistent tmux management, integrated SFTP, and intelligent AI assistance.">
+  
+  <!-- Primary SEO Meta Tags -->
+  <title>OpTerm — The Modern SSH Client for Simple Operations | Windows SSH & SFTP Workspace</title>
+  <meta name="title" content="OpTerm — The Modern SSH Client for Simple Operations | Windows SSH & SFTP Workspace">
+  <meta name="description" content="OpTerm (by Bezn Project) is an ultra-fast, zero-telemetry desktop SSH client for Windows. Features native server-side tmux persistence, hardware-accelerated WebGL multi-split terminal, integrated SFTP manager, and multi-provider AI assistance (Gemini, Claude, GPT, Ollama).">
+  <meta name="keywords" content="OpTerm, SSH client, modern SSH client, Windows SSH client, tmux SSH client, SFTP client, desktop terminal, WebGL terminal, xterm.js, multi-split terminal, AI terminal assistant, Gemini terminal, devops tools, sysadmin tools, Bezn Project">
+  <meta name="author" content="Bezn Project">
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
+  <meta name="application-name" content="OpTerm">
+  <meta name="theme-color" content="#06090e">
+  <link rel="canonical" href="https://opterm.beznproject.com/">
+
+  <!-- Open Graph / Facebook / LinkedIn (Rich Social Graph) -->
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://opterm.beznproject.com/">
+  <meta property="og:title" content="OpTerm — The Modern SSH Client for Simple Operations">
+  <meta property="og:description" content="Ultra-fast, zero-telemetry desktop SSH client equipped with persistent tmux management, WebGL multi-split terminal, dual-pane SFTP, and intelligent AI assistance.">
+  <meta property="og:image" content="https://opterm.beznproject.com/logo.png">
+  <meta property="og:site_name" content="OpTerm by Bezn Project">
+  <meta property="og:locale" content="en_US">
+
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:url" content="https://opterm.beznproject.com/">
+  <meta name="twitter:title" content="OpTerm — The Modern SSH Client for Simple Operations">
+  <meta name="twitter:description" content="Ultra-fast, zero-telemetry desktop SSH client with persistent tmux orchestration, hardware-accelerated multi-split terminal, SFTP, and AI assistant.">
+  <meta name="twitter:image" content="https://opterm.beznproject.com/logo.png">
+
+  <!-- Generative Engine Optimization (GEO) & Semantic AI Entity Schema -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "SoftwareApplication",
+        "@id": "https://opterm.beznproject.com/#software",
+        "name": "OpTerm",
+        "alternateName": "OpTerm SSH Client",
+        "headline": "The Modern SSH Client for Simple Operations",
+        "description": "OpTerm is a zero-telemetry desktop SSH client built for DevOps engineers and system administrators, featuring persistent tmux orchestration, multi-split WebGL terminal emulation, encrypted SQLite vault, integrated SFTP, and multi-model AI copilot integration.",
+        "applicationCategory": "DeveloperApplication",
+        "operatingSystem": "Windows 10, Windows 11 (x64)",
+        "softwareVersion": "1.1.0",
+        "datePublished": "2026-11-15",
+        "license": "Proprietary",
+        "url": "https://opterm.beznproject.com/",
+        "downloadUrl": "https://opterm.beznproject.com/OpTerm-1.1.0-Setup.exe",
+        "fileSize": "5.45MB",
+        "author": {
+          "@type": "Organization",
+          "@id": "https://beznproject.com/#organization",
+          "name": "Bezn Project",
+          "url": "https://beznproject.com"
+        },
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD",
+          "availability": "https://schema.org/InStock"
+        },
+        "featureList": [
+          "Hardware-accelerated 60 FPS multi-split terminal (WebGL/xterm.js)",
+          "Native server-side tmux session persistence and auto-recovery",
+          "AES-256 encrypted SQLite vault for SSH keys and credentials",
+          "Dual-pane SFTP manager with chunked streaming and permissions inspector",
+          "Multi-provider AI assistant supporting Google Gemini, Claude, OpenAI, and Local Ollama",
+          "Automatic Linux distribution probe (/etc/os-release) with official vector branding",
+          "Zero telemetry and strict memory zeroization on SSH key disposal",
+          "Local and Remote port forwarding tunnels (-L and -R) with live metrics"
+        ]
+      },
+      {
+        "@type": "FAQPage",
+        "@id": "https://opterm.beznproject.com/#faq",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "What is OpTerm?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "OpTerm is a high-performance desktop SSH client and infrastructure workspace for Windows engineered by Bezn Project. It combines terminal multiplexing, native server-side tmux persistence, integrated graphical SFTP file transfers, and multi-provider AI assistance."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How does OpTerm ensure persistent SSH sessions?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "OpTerm integrates native server-side tmux orchestration ('tmux new-session -A -s <name>'). When connections drop due to network latency, sleep, or client restart, remote scripts and processes continue running uninterrupted on the server and re-attach seamlessly upon reconnect."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does OpTerm collect user telemetry or terminal data?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. OpTerm operates under a strict zero-telemetry policy. Credentials, private keys, and host lists are sealed locally in an AES-256 hardware-backed SQLite vault, and private key memory is immediately scrubbed from RAM post-handshake."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Which AI models are supported by OpTerm Assistant?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "OpTerm Assistant supports Google Gemini (Gemini 2.5 Flash, 1.5 Pro), OpenAI (GPT-4o, o3-mini), Anthropic Claude (3.5 Sonnet), OpenRouter, and completely offline private inference via Local Ollama."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Do application updates erase saved servers and credentials?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. OpTerm strictly separates program binaries from user data storage. Running an NSIS installer update upgrades only the executable in Program Files, preserving the local SQLite vault in AppData without data loss."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+
   <link rel="icon" type="image/png" href="favicon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
