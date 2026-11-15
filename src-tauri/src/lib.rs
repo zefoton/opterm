@@ -1,0 +1,699 @@
+pub mod models;
+pub mod vault;
+pub mod ssh;
+pub mod forward;
+pub mod sftp;
+pub mod net_tools;
+pub mod ai;
+
+use std::sync::Arc;
+use tauri::{Manager, State};
+
+use crate::models::{
+    AppSettings, AttachedPaneBuffer, DnsRecordResult, HostConfig, HostGroup, KnownHostItem,
+    PortForwardRule, PortScanResult, SavedWorkspace, SftpItem, SnippetItem, SshKeyItem,
+};
+use crate::vault::VaultManager;
+use crate::ssh::SshManager;
+use crate::forward::ForwardManager;
+use crate::sftp::SftpManager;
+use crate::net_tools::NetToolsManager;
+use crate::ai::AiClient;
+
+pub struct AppServices {
+    pub vault: Arc<VaultManager>,
+    pub ssh: Arc<SshManager>,
+    pub forward: Arc<ForwardManager>,
+    pub sftp: Arc<SftpManager>,
+    pub net_tools: Arc<NetToolsManager>,
+    pub ai: Arc<AiClient>,
+}
+
+// === Vault Commands ===
+#[tauri::command]
+async fn get_hosts(state: State<'_, AppServices>) -> Result<Vec<HostConfig>, String> {
+    Ok(state.vault.get_hosts().await)
+}
+
+#[tauri::command]
+async fn save_host(host: HostConfig, state: State<'_, AppServices>) -> Result<(), String> {
+    state.vault.save_host(host).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn update_host_os_distro(
+    id: String,
+    os_distro: String,
+    state: State<'_, AppServices>,
+) -> Result<(), String> {
+    state.vault.update_host_os_distro(&id, &os_distro).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn delete_host(id: String, state: State<'_, AppServices>) -> Result<(), String> {
+    state.vault.delete_host(&id).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn get_groups(state: State<'_, AppServices>) -> Result<Vec<HostGroup>, String> {
+    Ok(state.vault.get_groups().await)
+}
+
+#[tauri::command]
+async fn save_group(group: HostGroup, state: State<'_, AppServices>) -> Result<(), String> {
+    state.vault.save_group(group).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn delete_group(id: String, state: State<'_, AppServices>) -> Result<(), String> {
+    state.vault.delete_group(&id).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn get_workspaces(state: State<'_, AppServices>) -> Result<Vec<SavedWorkspace>, String> {
+    Ok(state.vault.get_workspaces().await)
+}
+
+#[tauri::command]
+async fn save_workspace(
+    workspace: SavedWorkspace,
+    state: State<'_, AppServices>,
+) -> Result<(), String> {
+    state.vault.save_workspace(workspace).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn delete_workspace(id: String, state: State<'_, AppServices>) -> Result<(), String> {
+    state.vault.delete_workspace(&id).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn get_ssh_keys(state: State<'_, AppServices>) -> Result<Vec<SshKeyItem>, String> {
+    Ok(state.vault.get_ssh_keys().await)
+}
+
+fn resolve_ssh_keygen_binary() -> &'static str {
+    #[cfg(target_os = "windows")]
+    {
+        if std::path::Path::new("C:\\Program Files\\Git\\usr\\bin\\ssh-keygen.exe").exists() {
+            "C:\\Program Files\\Git\\usr\\bin\\ssh-keygen.exe"
+        } else if std::path::Path::new("C:\\Windows\\System32\\OpenSSH\\ssh-keygen.exe").exists() {
+            "C:\\Windows\\System32\\OpenSSH\\ssh-keygen.exe"
+        } else {
+            "ssh-keygen"
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        "ssh-keygen"
+    }
+}
+
+#[tauri::command]
+async fn save_ssh_key(mut key_item: SshKeyItem, state: State<'_, AppServices>) -> Result<(), String> {
+    if !key_item.private_key.trim().is_empty() {
+        let tmp_path = std::env::temp_dir().join(format!("opterm_import_{}.key", uuid::Uuid::new_v4()));
+        let mut content = key_item.private_key.replace("\r\n", "\n");
+        if !content.ends_with('\n') {
+            content.push('\n');
+        }
+        if tokio::fs::write(&tmp_path, content.as_bytes()).await.is_ok() {
+            let keygen_bin = resolve_ssh_keygen_binary();
+            let tmp_str = tmp_path.to_string_lossy().replace('\\', "/");
+
+            // Derive public key via `ssh-keygen -y -f <tmp>` if missing or placeholder
+            if key_item.public_key.trim().is_empty() || !key_item.public_key.contains("AAAA") {
+                let mut pub_cmd = tokio::process::Command::new(keygen_bin);
+                #[cfg(target_os = "windows")]
+                pub_cmd.creation_flags(0x08000000);
+                if let Ok(out) = pub_cmd.args(["-y", "-P", "", "-f", &tmp_str]).output().await {
+                    if out.status.success() {
+                        let derived_pub = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                        if !derived_pub.is_empty() {
+                            key_item.public_key = format!("{} {}", derived_pub, key_item.name);
+                        }
+                    }
+                }
+            }
+
+            // Derive real SHA256 fingerprint via `ssh-keygen -l -f <tmp>`
+            let mut fp_cmd = tokio::process::Command::new(keygen_bin);
+            #[cfg(target_os = "windows")]
+            fp_cmd.creation_flags(0x08000000);
+            if let Ok(out) = fp_cmd.args(["-l", "-f", &tmp_str]).output().await {
+                if out.status.success() {
+                    let stdout = String::from_utf8_lossy(&out.stdout);
+                    if let Some(fp_token) = stdout.split_whitespace().nth(1) {
+                        if fp_token.starts_with("SHA256:") || fp_token.starts_with("MD5:") {
+                            key_item.fingerprint = fp_token.to_string();
+                        }
+                    }
+                }
+            }
+
+            let _ = tokio::fs::remove_file(&tmp_path).await;
+        }
+        key_item.private_key = content;
+    }
+
+    state.vault.save_ssh_key(key_item).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn delete_ssh_key(id: String, state: State<'_, AppServices>) -> Result<(), String> {
+    state.vault.delete_ssh_key(&id).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn generate_ssh_key(
+    name: String,
+    key_type: String,
+    state: State<'_, AppServices>,
+) -> Result<SshKeyItem, String> {
+    let id = format!("key-{}", uuid::Uuid::new_v4());
+    let tmp_base = std::env::temp_dir().join(format!("opterm_gen_{}", uuid::Uuid::new_v4()));
+    let tmp_pub = std::path::PathBuf::from(format!("{}.pub", tmp_base.to_string_lossy()));
+    let tmp_base_str = tmp_base.to_string_lossy().replace('\\', "/");
+
+    let keygen_bin = resolve_ssh_keygen_binary();
+    let mut cmd = tokio::process::Command::new(keygen_bin);
+    #[cfg(target_os = "windows")]
+    cmd.creation_flags(0x08000000);
+
+    let comment = format!("{}@opterm", name.trim());
+    if key_type == "ed25519" {
+        cmd.args(["-t", "ed25519", "-f", &tmp_base_str, "-N", "", "-C", &comment, "-q"]);
+    } else {
+        cmd.args(["-t", "rsa", "-b", "4096", "-f", &tmp_base_str, "-N", "", "-C", &comment, "-q"]);
+    }
+
+    let output = cmd.output().await.map_err(|e| format!("Failed to execute ssh-keygen: {}", e))?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(format!("ssh-keygen error: {}", stderr.trim()));
+    }
+
+    let priv_key = tokio::fs::read_to_string(&tmp_base)
+        .await
+        .map_err(|e| format!("Failed reading generated private key: {}", e))?;
+    let pub_key = tokio::fs::read_to_string(&tmp_pub)
+        .await
+        .unwrap_or_default()
+        .trim()
+        .to_string();
+
+    let mut fingerprint = String::new();
+    let mut fp_cmd = tokio::process::Command::new(keygen_bin);
+    #[cfg(target_os = "windows")]
+    fp_cmd.creation_flags(0x08000000);
+    if let Ok(fp_out) = fp_cmd.args(["-l", "-f", &tmp_base_str]).output().await {
+        if fp_out.status.success() {
+            let s = String::from_utf8_lossy(&fp_out.stdout);
+            if let Some(tok) = s.split_whitespace().nth(1) {
+                fingerprint = tok.to_string();
+            }
+        }
+    }
+    if fingerprint.is_empty() {
+        fingerprint = format!("SHA256:{}", uuid::Uuid::new_v4().to_string().replace("-", ""));
+    }
+
+    let _ = tokio::fs::remove_file(&tmp_base).await;
+    let _ = tokio::fs::remove_file(&tmp_pub).await;
+
+    let key_item = SshKeyItem {
+        id,
+        name,
+        key_type,
+        public_key: pub_key,
+        private_key: priv_key,
+        fingerprint,
+        created_at: chrono::Utc::now().to_rfc3339(),
+    };
+
+    state.vault.save_ssh_key(key_item.clone()).await.map_err(|e| e.to_string())?;
+    Ok(key_item)
+}
+
+#[tauri::command]
+async fn get_snippets(state: State<'_, AppServices>) -> Result<Vec<SnippetItem>, String> {
+    Ok(state.vault.get_snippets().await)
+}
+
+#[tauri::command]
+async fn save_snippet(snippet: SnippetItem, state: State<'_, AppServices>) -> Result<(), String> {
+    state.vault.save_snippet(snippet).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn delete_snippet(id: String, state: State<'_, AppServices>) -> Result<(), String> {
+    state.vault.delete_snippet(&id).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn get_port_forwards(state: State<'_, AppServices>) -> Result<Vec<PortForwardRule>, String> {
+    Ok(state.vault.get_port_forwards().await)
+}
+
+#[tauri::command]
+async fn save_port_forward(rule: PortForwardRule, state: State<'_, AppServices>) -> Result<(), String> {
+    state.vault.save_port_forward(rule).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn toggle_port_forward(
+    id: String,
+    active: bool,
+    state: State<'_, AppServices>,
+) -> Result<(), String> {
+    if active {
+        state.forward.start_tunnel(&id).await.map_err(|e| e.to_string())?;
+    } else {
+        state.forward.stop_tunnel(&id).await.map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn delete_port_forward(id: String, state: State<'_, AppServices>) -> Result<(), String> {
+    state.vault.delete_port_forward(&id).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn get_known_hosts(state: State<'_, AppServices>) -> Result<Vec<KnownHostItem>, String> {
+    Ok(state.vault.get_known_hosts().await)
+}
+
+#[tauri::command]
+async fn get_settings(state: State<'_, AppServices>) -> Result<AppSettings, String> {
+    Ok(state.vault.get_settings().await)
+}
+
+#[tauri::command]
+async fn save_settings(settings: AppSettings, state: State<'_, AppServices>) -> Result<(), String> {
+    state.vault.save_settings(settings).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn is_onboarded(state: State<'_, AppServices>) -> Result<bool, String> {
+    Ok(state.vault.is_onboarded().await)
+}
+
+#[tauri::command]
+async fn set_onboarded(onboarded: bool, state: State<'_, AppServices>) -> Result<(), String> {
+    state.vault.set_onboarded(onboarded).await.map_err(|e| e.to_string())
+}
+
+// === SSH & PTY Commands ===
+#[tauri::command]
+async fn open_ssh_session(
+    pane_id: String,
+    host_id: String,
+    cols: u16,
+    rows: u16,
+    use_tmux: bool,
+    tmux_session_name: Option<String>,
+    state: State<'_, AppServices>,
+) -> Result<bool, String> {
+    state
+        .ssh
+        .open_session(pane_id, host_id, cols, rows, use_tmux, tmux_session_name)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn write_pty(
+    pane_id: String,
+    data: String,
+    state: State<'_, AppServices>,
+) -> Result<(), String> {
+    state
+        .ssh
+        .write_data(&pane_id, data.into_bytes())
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn resize_pty(
+    pane_id: String,
+    cols: u16,
+    rows: u16,
+    state: State<'_, AppServices>,
+) -> Result<(), String> {
+    state
+        .ssh
+        .resize(&pane_id, cols, rows)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn close_pty(pane_id: String, state: State<'_, AppServices>) -> Result<(), String> {
+    state
+        .ssh
+        .close_session(&pane_id)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn list_tmux_sessions(
+    host_id: String,
+    state: State<'_, AppServices>,
+) -> Result<Vec<String>, String> {
+    Ok(state.ssh.list_tmux_sessions(&host_id).await)
+}
+
+#[tauri::command]
+async fn get_pane_buffer(
+    pane_id: String,
+    state: State<'_, AppServices>,
+) -> Result<Vec<String>, String> {
+    Ok(state.ssh.get_ring_buffer(&pane_id).await)
+}
+
+// === SFTP Commands ===
+#[tauri::command]
+async fn sftp_list(
+    host_id: String,
+    path: String,
+    state: State<'_, AppServices>,
+) -> Result<Vec<SftpItem>, String> {
+    state.sftp.list_dir(&host_id, &path).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn sftp_create_dir(
+    host_id: String,
+    path: String,
+    state: State<'_, AppServices>,
+) -> Result<(), String> {
+    state.sftp.create_dir(&host_id, &path).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn sftp_delete_entry(
+    host_id: String,
+    path: String,
+    is_dir: bool,
+    state: State<'_, AppServices>,
+) -> Result<(), String> {
+    state.sftp.delete_entry(&host_id, &path, is_dir).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn sftp_rename_entry(
+    host_id: String,
+    old_path: String,
+    new_path: String,
+    state: State<'_, AppServices>,
+) -> Result<(), String> {
+    state.sftp.rename_entry(&host_id, &old_path, &new_path).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn sftp_upload_file(
+    host_id: String,
+    remote_path: String,
+    content_base64: String,
+    state: State<'_, AppServices>,
+) -> Result<u64, String> {
+    state.sftp.upload_file(&host_id, &remote_path, &content_base64).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn sftp_download_file(
+    host_id: String,
+    remote_path: String,
+    state: State<'_, AppServices>,
+) -> Result<String, String> {
+    state.sftp.download_file(&host_id, &remote_path).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn sftp_chmod(
+    host_id: String,
+    path: String,
+    mode: String,
+    state: State<'_, AppServices>,
+) -> Result<(), String> {
+    state.sftp.chmod_entry(&host_id, &path, &mode).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn sftp_transfer_file(
+    src_host_id: String,
+    src_path: String,
+    dst_host_id: String,
+    dst_path: String,
+    state: State<'_, AppServices>,
+) -> Result<u64, String> {
+    state
+        .sftp
+        .transfer_file(&src_host_id, &src_path, &dst_host_id, &dst_path)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+// === Local File System Commands for Dual-Pane SFTP Manager ===
+#[tauri::command]
+async fn local_fs_list(dir_path: String) -> Result<Vec<SftpItem>, String> {
+    crate::sftp::local_list_dir(&dir_path).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn local_fs_create_dir(path: String) -> Result<(), String> {
+    std::fs::create_dir_all(&path).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn local_fs_delete(path: String, is_dir: bool) -> Result<(), String> {
+    if is_dir {
+        std::fs::remove_dir_all(&path).map_err(|e| e.to_string())
+    } else {
+        std::fs::remove_file(&path).map_err(|e| e.to_string())
+    }
+}
+
+#[tauri::command]
+async fn local_fs_rename(old_path: String, new_path: String) -> Result<(), String> {
+    std::fs::rename(&old_path, &new_path).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn local_fs_get_default_path() -> Result<String, String> {
+    let p = std::env::current_dir()
+        .unwrap_or_else(|_| std::path::PathBuf::from("."));
+    Ok(p.to_string_lossy().to_string())
+}
+
+// === Native Window Management Commands ===
+#[tauri::command]
+async fn minimize_window(window: tauri::Window) -> Result<(), String> {
+    window.minimize().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn maximize_window(window: tauri::Window) -> Result<(), String> {
+    if window.is_maximized().map_err(|e| e.to_string())? {
+        window.unmaximize().map_err(|e| e.to_string())
+    } else {
+        window.maximize().map_err(|e| e.to_string())
+    }
+}
+
+#[tauri::command]
+async fn toggle_fullscreen(window: tauri::Window) -> Result<bool, String> {
+    let is_full = window.is_fullscreen().unwrap_or(false);
+    window.set_fullscreen(!is_full).map_err(|e| e.to_string())?;
+    Ok(!is_full)
+}
+
+#[tauri::command]
+async fn close_window(window: tauri::Window) -> Result<(), String> {
+    window.close().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn is_window_maximized(window: tauri::Window) -> Result<bool, String> {
+    window.is_maximized().map_err(|e| e.to_string())
+}
+
+// === Network Tools Commands ===
+#[tauri::command]
+async fn start_ping(
+    session_id: String,
+    host: String,
+    continuous: bool,
+    state: State<'_, AppServices>,
+) -> Result<(), String> {
+    state.net_tools.start_ping(session_id, host, continuous).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn stop_ping(
+    session_id: String,
+    state: State<'_, AppServices>,
+) -> Result<(), String> {
+    state.net_tools.stop_ping(&session_id).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn start_traceroute(
+    session_id: String,
+    host: String,
+    state: State<'_, AppServices>,
+) -> Result<(), String> {
+    state.net_tools.start_traceroute(session_id, host).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn stop_traceroute(
+    session_id: String,
+    state: State<'_, AppServices>,
+) -> Result<(), String> {
+    state.net_tools.stop_traceroute(&session_id).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn scan_ports(
+    host: String,
+    ports: Vec<u16>,
+    state: State<'_, AppServices>,
+) -> Result<Vec<PortScanResult>, String> {
+    Ok(state.net_tools.scan_ports(host, ports).await)
+}
+
+#[tauri::command]
+async fn lookup_dns(
+    host: String,
+    record_types: Vec<String>,
+    state: State<'_, AppServices>,
+) -> Result<Vec<DnsRecordResult>, String> {
+    Ok(state.net_tools.lookup_dns(host, record_types).await)
+}
+
+// === AI Commands ===
+#[tauri::command]
+async fn fetch_ai_models(
+    provider: String,
+    api_key: String,
+    custom_base_url: Option<String>,
+    state: State<'_, AppServices>,
+) -> Result<Vec<String>, String> {
+    state
+        .ai
+        .fetch_models(&provider, &api_key, custom_base_url)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn query_ai_agent(
+    prompt: String,
+    attached_pane_buffers: Vec<AttachedPaneBuffer>,
+    effort: Option<String>,
+    state: State<'_, AppServices>,
+) -> Result<String, String> {
+    state
+        .ai
+        .query_ai(&prompt, attached_pane_buffers, effort)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_shell::init())
+        .setup(|app| {
+            let app_handle = app.handle().clone();
+            let vault = Arc::new(VaultManager::new(&app_handle).expect("Vault initialization failed"));
+            let ssh = Arc::new(SshManager::new(app_handle.clone(), vault.clone()));
+            let forward = Arc::new(ForwardManager::new(vault.clone()));
+            let sftp = Arc::new(SftpManager::new(vault.clone(), Some(app_handle.clone())));
+            let net_tools = Arc::new(NetToolsManager::new(app_handle.clone()));
+            let ai = Arc::new(AiClient::new(vault.clone()));
+
+            app.manage(AppServices {
+                vault,
+                ssh,
+                forward,
+                sftp,
+                net_tools,
+                ai,
+            });
+
+            if let Some(main_window) = app.get_webview_window("main") {
+                let _ = main_window.show();
+                let _ = main_window.unminimize();
+                let _ = main_window.set_focus();
+            }
+
+            println!("[OpTerm] Core services initialized successfully.");
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            get_hosts,
+            save_host,
+            update_host_os_distro,
+            delete_host,
+            get_groups,
+            save_group,
+            delete_group,
+            get_workspaces,
+            save_workspace,
+            delete_workspace,
+            get_ssh_keys,
+            save_ssh_key,
+            delete_ssh_key,
+            generate_ssh_key,
+            get_snippets,
+            save_snippet,
+            delete_snippet,
+            get_port_forwards,
+            save_port_forward,
+            toggle_port_forward,
+            delete_port_forward,
+            get_known_hosts,
+            get_settings,
+            save_settings,
+            is_onboarded,
+            set_onboarded,
+            open_ssh_session,
+            write_pty,
+            resize_pty,
+            close_pty,
+            list_tmux_sessions,
+            get_pane_buffer,
+            sftp_list,
+            sftp_create_dir,
+            sftp_delete_entry,
+            sftp_rename_entry,
+            sftp_upload_file,
+            sftp_download_file,
+            sftp_chmod,
+            sftp_transfer_file,
+            local_fs_list,
+            local_fs_create_dir,
+            local_fs_delete,
+            local_fs_rename,
+            local_fs_get_default_path,
+            minimize_window,
+            maximize_window,
+            toggle_fullscreen,
+            close_window,
+            is_window_maximized,
+            start_ping,
+            stop_ping,
+            start_traceroute,
+            stop_traceroute,
+            scan_ports,
+            lookup_dns,
+            fetch_ai_models,
+            query_ai_agent
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running OpTerm desktop application");
+}

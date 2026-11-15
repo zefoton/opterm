@@ -1,0 +1,439 @@
+import React, { useState, useRef } from 'react';
+import {
+  KeyRound,
+  Plus,
+  FileUp,
+  Copy,
+  Check,
+  Trash2,
+  Edit2,
+  ShieldCheck,
+  X,
+  Sparkles,
+  Upload,
+} from 'lucide-react';
+import { useAppStore } from '../../store/useAppStore';
+import { SshKeyItem } from '../../types';
+
+export const KeyManager: React.FC = () => {
+  const { keys, saveKey, deleteKey, generateKey } = useAppStore();
+
+  const [isDragging, setIsDragging] = useState(false);
+  const [showGenerateModal, setShowGenerateModal] = useState(false);
+  const [genName, setGenName] = useState('');
+  const [genType, setGenType] = useState<'ed25519' | 'rsa'>('ed25519');
+  const [copiedKeyId, setCopiedKeyId] = useState<string | null>(null);
+  const [uploadStatus, setUploadStatus] = useState<string | null>(null);
+
+  const [editingKey, setEditingKey] = useState<SshKeyItem | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editPublicKey, setEditPublicKey] = useState('');
+  const [editPrivateKey, setEditPrivateKey] = useState('');
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleCopy = async (id: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedKeyId(id);
+      setTimeout(() => setCopiedKeyId(null), 1500);
+    } catch {
+      // Fallback
+    }
+  };
+
+  const handleGenerate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!genName.trim()) return;
+    await generateKey(genName.trim(), genType);
+    setGenName('');
+    setShowGenerateModal(false);
+  };
+
+  // Shared helper to process imported SSH private/public key files from File Picker or Drag-and-Drop
+  const importKeyFile = (file: File) => {
+    const reader = new FileReader();
+    reader.onload = async (event) => {
+      const content = event.target?.result as string;
+      if (content && content.trim()) {
+        const isEd =
+          content.includes('ED25519') ||
+          content.includes('ssh-ed25519') ||
+          file.name.toLowerCase().includes('ed25519');
+        const cleanName = file.name.replace(/\.[^/.]+$/, '') || `key_${Date.now()}`;
+
+        const newKey: SshKeyItem = {
+          id: `key-${Date.now()}`,
+          name: cleanName,
+          keyType: isEd ? 'ed25519' : 'rsa',
+          publicKey: content.trim().startsWith('ssh-') ? content.trim() : '',
+          privateKey: content.trim(),
+          fingerprint: '',
+          createdAt: new Date().toISOString(),
+        };
+
+        await saveKey(newKey);
+        setUploadStatus(`Imported key "${cleanName}" into encrypted keychain.`);
+        setTimeout(() => setUploadStatus(null), 3000);
+      }
+    };
+    reader.readAsText(file);
+  };
+
+  // Drag and Drop Zone Handler
+  const handleFileDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDragging(false);
+
+    const files = e.dataTransfer.files;
+    if (files && files[0]) {
+      importKeyFile(files[0]);
+    }
+  };
+
+  // Native File Input Handler
+  const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      importKeyFile(file);
+    }
+    e.target.value = '';
+  };
+
+  const handleStartEdit = (key: SshKeyItem) => {
+    setEditingKey(key);
+    setEditName(key.name);
+    setEditPublicKey(key.publicKey);
+    setEditPrivateKey(key.privateKey);
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingKey || !editName.trim()) return;
+
+    const updated: SshKeyItem = {
+      ...editingKey,
+      name: editName.trim(),
+      publicKey: editPublicKey.trim(),
+      privateKey: editPrivateKey.trim(),
+    };
+
+    await saveKey(updated);
+    setEditingKey(null);
+  };
+
+  return (
+    <div className="flex-1 flex flex-col h-full bg-slate-950 p-6 select-none overflow-y-auto">
+      {/* Hidden File Input for Native File Picker */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".pem,.ppk,.key,.pub,*"
+        onChange={handleFileInputChange}
+        className="hidden"
+      />
+
+      {/* Top Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-800/80">
+        <div>
+          <h1 className="text-xl font-bold text-white tracking-tight flex items-center space-x-2">
+            <KeyRound className="w-5 h-5 text-emerald-400" />
+            <span>Encrypted Keychain & Identities</span>
+          </h1>
+          <p className="text-xs text-slate-400 mt-1">
+            Import or generate Ed25519 and RSA private keys encrypted in your SQLite Vault.
+          </p>
+        </div>
+
+        <div className="flex items-center space-x-2 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="px-3.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 font-semibold rounded-lg text-xs flex items-center space-x-1.5 transition-all shadow-sm"
+          >
+            <Upload className="w-3.5 h-3.5 text-emerald-400" />
+            <span>Upload Key File</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowGenerateModal(true)}
+            className="px-3.5 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold rounded-lg text-xs flex items-center space-x-1.5 transition-all shadow-md active:scale-[0.99]"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Generate New Key Pair</span>
+          </button>
+        </div>
+      </div>
+
+      {uploadStatus && (
+        <div className="mt-4 p-2.5 bg-emerald-500/10 border border-emerald-500/30 rounded-lg text-xs text-emerald-300 flex items-center space-x-2">
+          <Check className="w-4 h-4 text-emerald-400 shrink-0" />
+          <span>{uploadStatus}</span>
+        </div>
+      )}
+
+      {/* Clickable & Drag-and-Drop Key Zone */}
+      <div
+        onClick={() => fileInputRef.current?.click()}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setIsDragging(true);
+        }}
+        onDragLeave={() => setIsDragging(false)}
+        onDrop={handleFileDrop}
+        className={`my-5 border-2 border-dashed rounded-xl p-6 text-center transition-all cursor-pointer ${
+          isDragging
+            ? 'border-emerald-400 bg-emerald-500/10 scale-[1.005]'
+            : 'border-slate-800 hover:border-emerald-500/50 bg-slate-900/40 hover:bg-slate-900/70'
+        }`}
+      >
+        <FileUp
+          className={`w-8 h-8 mx-auto mb-2 transition-colors ${
+            isDragging ? 'text-emerald-400' : 'text-emerald-500/80'
+          }`}
+        />
+        <h3 className="text-sm font-semibold text-slate-200">
+          Click to Upload or Drag & Drop SSH Private Key Files
+        </h3>
+        <p className="text-xs text-slate-400 mt-1">
+          Supports <span className="font-mono text-emerald-400">.pem</span>,{' '}
+          <span className="font-mono text-emerald-400">.ppk</span>,{' '}
+          <span className="font-mono text-emerald-400">id_rsa</span>,{' '}
+          <span className="font-mono text-emerald-400">id_ed25519</span>, or{' '}
+          <span className="font-mono text-emerald-400">.key</span> files.
+        </p>
+        <div className="mt-3 flex items-center justify-center space-x-2">
+          <span className="px-3 py-1 text-[11px] font-semibold text-emerald-300 bg-emerald-500/15 rounded-full border border-emerald-500/30">
+            Browse Files...
+          </span>
+          <span className="px-2.5 py-1 text-[11px] font-mono text-slate-400 bg-slate-950 rounded-full border border-slate-800">
+            AES-256-GCM Vault Encrypted
+          </span>
+        </div>
+      </div>
+
+      {/* Keys List */}
+      <div className="space-y-3">
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+          Stored SSH Keys ({keys.length})
+        </h2>
+
+        {keys.length === 0 ? (
+          <div className="p-8 text-center text-slate-500 text-xs border border-slate-800 rounded-lg bg-slate-900/20">
+            No SSH keys in keychain yet. Click the upload area above or 'Generate New Key Pair'.
+          </div>
+        ) : (
+          keys.map((key) => (
+            <div
+              key={key.id}
+              className="p-4 bg-slate-900/80 hover:bg-slate-900 border border-slate-800 rounded-xl transition-all shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4"
+            >
+              <div className="space-y-1 min-w-0">
+                <div className="flex items-center space-x-2">
+                  <span className="text-sm font-semibold text-white truncate">{key.name}</span>
+                  <span className="text-[10px] font-mono font-bold uppercase px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                    {key.keyType}
+                  </span>
+                </div>
+                <p className="text-[11px] font-mono text-slate-400 flex items-center space-x-1.5 truncate">
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                  <span className="truncate">{key.fingerprint}</span>
+                </p>
+              </div>
+
+              {/* Actions */}
+              <div className="flex items-center space-x-2 self-end md:self-auto shrink-0">
+                <button
+                  type="button"
+                  onClick={() => handleCopy(key.id, key.publicKey || key.privateKey)}
+                  className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-md text-xs font-medium flex items-center space-x-1.5 transition-colors border border-slate-700"
+                  title="Copy Public Key"
+                >
+                  {copiedKeyId === key.id ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-emerald-400" />
+                      <span className="text-emerald-400">Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5" />
+                      <span>Copy Public Key</span>
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleStartEdit(key)}
+                  className="p-1.5 text-slate-400 hover:text-slate-200 hover:bg-slate-800 rounded transition-colors"
+                  title="Edit Key"
+                >
+                  <Edit2 className="w-3.5 h-3.5" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => deleteKey(key.id)}
+                  className="p-1.5 text-slate-400 hover:text-rose-400 hover:bg-slate-800 rounded transition-colors"
+                  title="Delete Key"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* Generate Key Modal */}
+      {showGenerateModal && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <form
+            onSubmit={handleGenerate}
+            className="w-full max-w-sm bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-white flex items-center space-x-2">
+                <Sparkles className="w-4 h-4 text-emerald-400" />
+                <span>Generate SSH Key Pair</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowGenerateModal(false)}
+                className="p-1 text-slate-400 hover:text-slate-200"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div>
+              <label className="text-xs font-medium text-slate-300 block mb-1">Key Name</label>
+              <input
+                type="text"
+                required
+                value={genName}
+                onChange={(e) => setGenName(e.target.value)}
+                placeholder="e.g. id_ed25519_production"
+                className="w-full bg-slate-950 border border-slate-700 rounded-md px-3 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500 font-mono"
+                autoFocus
+              />
+            </div>
+
+            <div>
+              <label className="text-xs font-medium text-slate-300 block mb-1">Algorithm</label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setGenType('ed25519')}
+                  className={`py-1.5 text-xs font-medium rounded border transition-colors ${
+                    genType === 'ed25519'
+                      ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/50'
+                      : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-white'
+                  }`}
+                >
+                  Ed25519 (Recommended)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setGenType('rsa')}
+                  className={`py-1.5 text-xs font-medium rounded border transition-colors ${
+                    genType === 'rsa'
+                      ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/50'
+                      : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-white'
+                  }`}
+                >
+                  RSA 4096-bit
+                </button>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end space-x-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowGenerateModal(false)}
+                className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded text-xs transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-3.5 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold rounded text-xs transition-colors shadow-sm"
+              >
+                Generate & Save
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Edit Key Modal */}
+      {editingKey && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSaveEdit}
+            className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-white">Edit SSH Key</h3>
+              <button
+                type="button"
+                onClick={() => setEditingKey(null)}
+                className="p-1 text-slate-400 hover:text-slate-200"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div>
+              <label className="text-xs font-medium text-slate-300 block mb-1">Key Name</label>
+              <input
+                type="text"
+                required
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+                className="w-full bg-slate-950 border border-slate-700 rounded-md px-3 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500"
+              />
+            </div>
+
+            <div>
+              <label className="text-xs font-medium text-slate-300 block mb-1">Public Key</label>
+              <textarea
+                rows={3}
+                value={editPublicKey}
+                onChange={(e) => setEditPublicKey(e.target.value)}
+                className="w-full bg-slate-950 border border-slate-700 rounded-md p-2 text-xs text-white font-mono focus:outline-none focus:border-emerald-500"
+              />
+            </div>
+
+            <div>
+              <label className="text-xs font-medium text-slate-300 block mb-1">Private Key</label>
+              <textarea
+                rows={4}
+                value={editPrivateKey}
+                onChange={(e) => setEditPrivateKey(e.target.value)}
+                className="w-full bg-slate-950 border border-slate-700 rounded-md p-2 text-xs text-white font-mono focus:outline-none focus:border-emerald-500"
+              />
+            </div>
+
+            <div className="flex items-center justify-end space-x-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setEditingKey(null)}
+                className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded text-xs transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-3.5 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold rounded text-xs transition-colors shadow-sm"
+              >
+                Save Key
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+};

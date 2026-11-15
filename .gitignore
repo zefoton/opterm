@@ -1,0 +1,39 @@
+# Node / Frontend
+node_modules/
+dist/
+.vite/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Rust / Tauri
+src-tauri/target/
+**/target/
+
+# Operating System
+.DS_Store
+Thumbs.db
+desktop.ini
+*.tmp
+*.bak
+
+# Environment / Local Secrets
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+*.id_rsa
+*.id_ed25519
+
+# IDEs & Editors
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+*.swo
+
+# Temporary binaries in web directory
+web/*.exe
+web/*.msi
+web/*.zip

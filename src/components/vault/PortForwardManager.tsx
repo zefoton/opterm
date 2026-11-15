@@ -1,0 +1,364 @@
+import React, { useState } from 'react';
+import {
+  Network,
+  Plus,
+  ArrowRight,
+  Play,
+  Square,
+  Trash2,
+  Activity,
+  X,
+  AlertCircle,
+} from 'lucide-react';
+import type { PortForwardRule } from '../../types';
+import { useAppStore } from '../../store/useAppStore';
+import { ServerSelectDropdown } from '../common/ServerSelectDropdown';
+
+export const PortForwardManager: React.FC = () => {
+  const { forwards, hosts, saveForward, toggleForward, deleteForward } = useAppStore();
+
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [formName, setFormName] = useState('');
+  const [formHostId, setFormHostId] = useState(hosts[0]?.id || '');
+  const [formType, setFormType] = useState<'local' | 'remote' | 'dynamic'>('local');
+  const [formLocalPort, setFormLocalPort] = useState(8080);
+  const [formRemoteHost, setFormRemoteHost] = useState('127.0.0.1');
+  const [formRemotePort, setFormRemotePort] = useState(80);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const defaultName =
+      formType === 'dynamic'
+        ? `SOCKS5 Proxy :${formLocalPort}`
+        : `Tunnel ${formLocalPort} -> ${formRemotePort}`;
+
+    const newRule: PortForwardRule = {
+      id: `fwd-${Date.now()}`,
+      name: formName || defaultName,
+      hostId: formHostId || hosts[0]?.id || '',
+      forwardType: formType,
+      localPort: Number(formLocalPort),
+      remoteHost: formType === 'dynamic' ? 'SOCKS5' : formRemoteHost,
+      remotePort: formType === 'dynamic' ? 0 : Number(formRemotePort),
+      active: false,
+      status: 'stopped',
+      bytesTransferred: 0,
+    };
+
+    await saveForward(newRule);
+    setFormName('');
+    setIsModalOpen(false);
+  };
+
+  const handleToggle = async (rule: PortForwardRule) => {
+    try {
+      setErrorMessage(null);
+      setTogglingId(rule.id);
+      await toggleForward(rule.id, !rule.active);
+    } catch (e: any) {
+      setErrorMessage(typeof e === 'string' ? e : e?.message || 'Failed to toggle SSH tunnel');
+    } finally {
+      setTogglingId(null);
+    }
+  };
+
+  const formatBytes = (bytes: number) => {
+    if (bytes === 0) return '0 B';
+    const k = 1024;
+    const sizes = ['B', 'KB', 'MB', 'GB'];
+    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+  };
+
+  return (
+    <div className="h-full w-full flex flex-col p-6 bg-slate-950 overflow-y-auto select-none">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-800">
+        <div>
+          <h1 className="text-xl font-bold text-white flex items-center space-x-2">
+            <Network className="text-emerald-400" size={22} />
+            <span>Port Forwarding & SSH Tunnels</span>
+          </h1>
+          <p className="text-xs text-slate-400 mt-1">
+            Local (<span className="font-mono text-emerald-400">-L</span>), Remote (<span className="font-mono text-emerald-400">-R</span>), and Dynamic SOCKS5 (<span className="font-mono text-emerald-400">-D</span>) SSH tunnels.
+          </p>
+        </div>
+
+        <button
+          onClick={() => {
+            setFormHostId(hosts[0]?.id || '');
+            setIsModalOpen(true);
+          }}
+          className="flex items-center space-x-2 px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-semibold shadow-md transition-all self-start md:self-auto"
+        >
+          <Plus size={15} />
+          <span>Add Forward Rule</span>
+        </button>
+      </div>
+
+      {errorMessage && (
+        <div className="mt-4 p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-center justify-between">
+          <div className="flex items-center space-x-2">
+            <AlertCircle size={15} className="text-rose-400 shrink-0" />
+            <span>{errorMessage}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setErrorMessage(null)}
+            className="text-[11px] underline hover:text-white ml-3"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {/* Rules Grid */}
+      <div className="space-y-3 mt-4">
+        {forwards.length === 0 ? (
+          <div className="p-8 text-center text-slate-500 text-xs border border-slate-800 rounded-lg bg-slate-900/20">
+            No port forwarding rules created. Click 'Add Forward Rule' to configure Local (-L), Remote (-R), or Dynamic (-D) tunnels.
+          </div>
+        ) : (
+          forwards.map((rule) => {
+            const host = hosts.find((h) => h.id === rule.hostId);
+            const isToggling = togglingId === rule.id;
+            return (
+              <div
+                key={rule.id}
+                className={`bg-slate-900 border rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4 transition-all ${
+                  rule.active
+                    ? 'border-emerald-500/60 shadow-md shadow-emerald-500/5'
+                    : 'border-slate-800 hover:border-slate-700'
+                }`}
+              >
+                <div className="space-y-1.5">
+                  <div className="flex items-center space-x-2">
+                    <span className="font-semibold text-sm text-white font-mono">
+                      {rule.name}
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded text-[10px] font-mono uppercase ${
+                        rule.active
+                          ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+                          : 'bg-slate-800 text-slate-400 border border-slate-700'
+                      }`}
+                    >
+                      {rule.status}
+                    </span>
+                    <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-slate-800 border border-slate-700 text-slate-400">
+                      {rule.forwardType === 'local'
+                        ? 'Local (-L)'
+                        : rule.forwardType === 'remote'
+                        ? 'Remote (-R)'
+                        : 'Dynamic SOCKS5 (-D)'}
+                    </span>
+                  </div>
+
+                  {/* Tunnel endpoints */}
+                  <div className="flex items-center space-x-2 text-xs font-mono text-slate-300">
+                    <span className="text-emerald-400">127.0.0.1:{rule.localPort}</span>
+                    <ArrowRight size={13} className="text-slate-500" />
+                    <span className="text-white">
+                      {rule.forwardType === 'dynamic'
+                        ? 'SOCKS5 Dynamic Proxy'
+                        : `${rule.remoteHost}:${rule.remotePort}`}
+                    </span>
+                    <span className="text-slate-500 text-[11px]">
+                      via {host?.name || 'Server'}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Right metrics & actions */}
+                <div className="flex items-center space-x-3 self-end md:self-auto">
+                  <div className="flex items-center space-x-1.5 text-xs font-mono text-slate-400">
+                    <Activity size={13} className="text-slate-500" />
+                    <span>{formatBytes(rule.bytesTransferred)}</span>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={isToggling}
+                    onClick={() => handleToggle(rule)}
+                    className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all disabled:opacity-50 ${
+                      rule.active
+                        ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40 hover:bg-rose-500/30'
+                        : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-500/30'
+                    }`}
+                  >
+                    {rule.active ? (
+                      <Square size={12} fill="currentColor" />
+                    ) : (
+                      <Play size={12} fill="currentColor" />
+                    )}
+                    <span>
+                      {isToggling ? 'Connecting...' : rule.active ? 'Stop' : 'Start'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => deleteForward(rule.id)}
+                    className="p-1.5 text-slate-500 hover:text-rose-400 transition-colors rounded-lg hover:bg-slate-800"
+                    title="Delete Rule"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {/* Add Modal */}
+      {isModalOpen && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSave}
+            className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between pb-2 border-b border-slate-800">
+              <h3 className="text-sm font-semibold text-white">Create Port Forward Rule</h3>
+              <button
+                type="button"
+                onClick={() => setIsModalOpen(false)}
+                className="p-1 text-slate-400 hover:text-slate-200"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div>
+              <label className="text-xs font-medium text-slate-300 block mb-1">Rule Name</label>
+              <input
+                type="text"
+                value={formName}
+                onChange={(e) => setFormName(e.target.value)}
+                placeholder="e.g. Postgres Remote DB Tunnel"
+                className="w-full bg-slate-950 border border-slate-700 rounded-md px-3 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500"
+              />
+            </div>
+
+            <div>
+              <label className="text-xs font-medium text-slate-300 block mb-1">Target SSH Host</label>
+              <ServerSelectDropdown
+                hosts={hosts}
+                selectedHostId={formHostId}
+                onSelectHost={(h) => setFormHostId(h.id)}
+                placeholder="Select Target Server..."
+                buttonClassName="w-full"
+              />
+            </div>
+
+            <div>
+              <label className="text-xs font-medium text-slate-300 block mb-1">Forward Type</label>
+              <div className="grid grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setFormType('local')}
+                  className={`py-1.5 text-xs font-medium rounded border transition-colors ${
+                    formType === 'local'
+                      ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/50'
+                      : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-white'
+                  }`}
+                >
+                  Local (-L)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFormType('remote')}
+                  className={`py-1.5 text-xs font-medium rounded border transition-colors ${
+                    formType === 'remote'
+                      ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/50'
+                      : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-white'
+                  }`}
+                >
+                  Remote (-R)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFormType('dynamic')}
+                  className={`py-1.5 text-xs font-medium rounded border transition-colors ${
+                    formType === 'dynamic'
+                      ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/50'
+                      : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-white'
+                  }`}
+                >
+                  Dynamic (-D)
+                </button>
+              </div>
+            </div>
+
+            {formType === 'dynamic' ? (
+              <div>
+                <label className="text-xs font-medium text-slate-300 block mb-1">
+                  Local SOCKS5 Bind Port (127.0.0.1)
+                </label>
+                <input
+                  type="number"
+                  required
+                  value={formLocalPort}
+                  onChange={(e) => setFormLocalPort(Number(e.target.value))}
+                  className="w-full bg-slate-950 border border-slate-700 rounded-md px-3 py-1.5 text-xs text-white font-mono focus:outline-none focus:border-emerald-500"
+                />
+              </div>
+            ) : (
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="text-xs font-medium text-slate-300 block mb-1">Local Port</label>
+                  <input
+                    type="number"
+                    required
+                    value={formLocalPort}
+                    onChange={(e) => setFormLocalPort(Number(e.target.value))}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-md px-2 py-1.5 text-xs text-white font-mono focus:outline-none focus:border-emerald-500 text-center"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs font-medium text-slate-300 block mb-1">Remote Host</label>
+                  <input
+                    type="text"
+                    required
+                    value={formRemoteHost}
+                    onChange={(e) => setFormRemoteHost(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-md px-2 py-1.5 text-xs text-white font-mono focus:outline-none focus:border-emerald-500 text-center"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs font-medium text-slate-300 block mb-1">Remote Port</label>
+                  <input
+                    type="number"
+                    required
+                    value={formRemotePort}
+                    onChange={(e) => setFormRemotePort(Number(e.target.value))}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-md px-2 py-1.5 text-xs text-white font-mono focus:outline-none focus:border-emerald-500 text-center"
+                  />
+                </div>
+              </div>
+            )}
+
+            <div className="flex items-center justify-end space-x-2 pt-2 border-t border-slate-800">
+              <button
+                type="button"
+                onClick={() => setIsModalOpen(false)}
+                className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded text-xs transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-3.5 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold rounded text-xs transition-colors shadow-sm"
+              >
+                Save Rule
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+};

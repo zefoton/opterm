@@ -1,0 +1,111 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg-app: #020617;
+  --bg-panel: #090d16;
+  --bg-card: #0f172a;
+  --bg-card-hover: #1e293b;
+  --text-main: #f8fafc;
+  --text-muted: #94a3b8;
+  --border-color: #1e293b;
+  --accent-color: #10b981;
+  --accent-text: #020617;
+}
+
+@layer base {
+  body {
+    user-select: none;
+    -webkit-user-select: none;
+    background-color: var(--bg-app);
+    color: var(--text-main);
+    overflow: hidden;
+  }
+
+  /* Allow text selection specifically inside terminal canvas & AI messages */
+  .xterm,
+  .xterm-viewport,
+  .xterm-screen,
+  .select-text {
+    user-select: text !important;
+    -webkit-user-select: text !important;
+  }
+}
+
+/* Global Theme Variable Mapping so all panels, modals, cards, and borders adapt to active theme */
+.bg-slate-950 {
+  background-color: var(--bg-app) !important;
+}
+.bg-slate-900 {
+  background-color: var(--bg-card) !important;
+}
+.bg-slate-900\/80,
+.bg-slate-900\/90,
+.bg-slate-900\/60,
+.bg-slate-900\/40 {
+  background-color: var(--bg-card) !important;
+}
+.bg-slate-800 {
+  background-color: var(--bg-card-hover) !important;
+}
+.border-slate-800,
+.border-slate-800\/80,
+.border-slate-800\/90,
+.border-slate-700,
+.border-slate-700\/80 {
+  border-color: var(--border-color) !important;
+}
+.divide-slate-800 > :not([hidden]) ~ :not([hidden]) {
+  border-color: var(--border-color) !important;
+}
+.text-white,
+.text-slate-100,
+.text-slate-200 {
+  color: var(--text-main) !important;
+}
+.text-slate-400 {
+  color: var(--text-muted) !important;
+}
+
+/* Hide scrollbar utility for horizontal tab bar */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Custom Sleek Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--bg-app);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-color);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--accent-color);
+}
+
+/* Allotment split divider custom styling */
+.allotment-module_splitView__L-yRc > .allotment-module_splitViewView__MGZ6O {
+  background-color: var(--bg-app) !important;
+}
+
+.allotment-module_sash__K-vdP {
+  background-color: transparent !important;
+  transition: background-color 0.2s ease;
+}
+
+.allotment-module_sash__K-vdP:hover {
+  background-color: var(--accent-color) !important;
+}

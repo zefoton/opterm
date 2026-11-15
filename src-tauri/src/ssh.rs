@@ -1,0 +1,575 @@
+use std::sync::Arc;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::process::Command;
+use tokio::sync::Mutex;
+use anyhow::{bail, Result};
+use tauri::{AppHandle, Emitter};
+
+use crate::models::HostConfig;
+use crate::vault::VaultManager;
+
+pub struct PaneSession {
+    pub pane_id: String,
+    pub host_id: String,
+    pub pty_writer: Option<tokio::process::ChildStdin>,
+    pub raw_history: String,
+    pub ring_buffer: Vec<String>,
+    pub is_connected: bool,
+    pub cols: u16,
+    pub rows: u16,
+}
+
+pub struct SshManager {
+    app_handle: AppHandle,
+    vault: Arc<VaultManager>,
+    panes: Arc<Mutex<std::collections::HashMap<String, PaneSession>>>,
+}
+
+impl SshManager {
+    pub fn new(app_handle: AppHandle, vault: Arc<VaultManager>) -> Self {
+        Self {
+            app_handle,
+            vault,
+            panes: Arc::new(Mutex::new(std::collections::HashMap::new())),
+        }
+    }
+
+    pub async fn get_ring_buffer(&self, pane_id: &str) -> Vec<String> {
+        let panes = self.panes.lock().await;
+        if let Some(session) = panes.get(pane_id) {
+            session.ring_buffer.clone()
+        } else {
+            Vec::new()
+        }
+    }
+
+    pub async fn open_session(
+        &self,
+        pane_id: String,
+        host_id: String,
+        cols: u16,
+        rows: u16,
+        _use_tmux: bool,
+        _tmux_session_name: Option<String>,
+    ) -> Result<bool> {
+        // If session already exists and connected, emit connected status and replay buffer
+        {
+            let panes = self.panes.lock().await;
+            if let Some(existing) = panes.get(&pane_id) {
+                if existing.is_connected {
+                    let _ = self.app_handle.emit(&format!("pty-status-{}", pane_id), "connected");
+                    if !existing.raw_history.is_empty() {
+                        let _ = self.app_handle.emit(&format!("pty-output-{}", pane_id), &existing.raw_history);
+                    }
+                    return Ok(true);
+                }
+            }
+        }
+
+        let is_local = host_id.is_empty()
+            || host_id == "host-local"
+            || host_id == "local"
+            || host_id.starts_with("local-");
+
+        let host = if !is_local {
+            let hosts = self.vault.get_hosts().await;
+            hosts.into_iter().find(|h| h.id == host_id)
+        } else {
+            None
+        };
+
+        let _ = self.app_handle.emit(&format!("pty-status-{}", pane_id), "connecting");
+
+        let mut temp_key_file: Option<std::path::PathBuf> = None;
+
+        let safe_cols = cols.max(80);
+        let safe_rows = rows.max(24);
+        let remote_init_cmd = format!(
+            "stty cols {} rows {} 2>/dev/null; export COLUMNS={} LINES={} TERM=xterm-256color; printf '__OPTERM_OS__:%s:__END_OS__' \"$(. /etc/os-release 2>/dev/null && echo \"$ID\" || uname -s)\"; exec \"${{SHELL:-/bin/sh}}\" -l",
+            safe_cols, safe_rows, safe_cols, safe_rows
+        );
+
+        #[cfg(target_os = "windows")]
+        let mut cmd = if is_local {
+            let mut c = Command::new("powershell.exe");
+            c.arg("-NoLogo");
+            c.creation_flags(0x08000000); // CREATE_NO_WINDOW
+            c
+        } else {
+            let h = host.as_ref().unwrap();
+            let ssh_path = if std::path::Path::new("C:\\Program Files\\Git\\usr\\bin\\ssh.exe").exists() {
+                "C:\\Program Files\\Git\\usr\\bin\\ssh.exe"
+            } else if std::path::Path::new("C:\\Windows\\System32\\OpenSSH\\ssh.exe").exists() {
+                "C:\\Windows\\System32\\OpenSSH\\ssh.exe"
+            } else {
+                "ssh"
+            };
+
+            let mut c = Command::new(ssh_path);
+            c.creation_flags(0x08000000); // CREATE_NO_WINDOW
+            c.arg("-tt")
+                .arg("-p")
+                .arg(h.port.to_string())
+                .arg("-o")
+                .arg("StrictHostKeyChecking=accept-new")
+                .arg("-o")
+                .arg("ConnectTimeout=15")
+                .arg("-o")
+                .arg(format!("ServerAliveInterval={}", self.vault.get_settings().await.keep_alive_interval))
+                .arg("-o")
+                .arg("ServerAliveCountMax=20")
+                .arg("-o")
+                .arg("TCPKeepAlive=yes");
+
+            if let Some(ref key_id) = h.private_key_id {
+                if !key_id.is_empty() {
+                    let keys = self.vault.get_ssh_keys().await;
+                    if let Some(key_item) = keys.into_iter().find(|k| &k.id == key_id) {
+                        let tmp_path = std::env::temp_dir().join(format!("opterm_key_{}.pem", uuid::Uuid::new_v4()));
+                        let mut key_content = key_item.private_key.clone();
+                        if !key_content.ends_with('\n') {
+                            key_content.push('\n');
+                        }
+                        if tokio::fs::write(&tmp_path, key_content.as_bytes()).await.is_ok() {
+                            let normalized_path = tmp_path.to_string_lossy().replace('\\', "/");
+                            c.arg("-i").arg(normalized_path);
+                            c.arg("-o").arg("IdentitiesOnly=yes");
+                            temp_key_file = Some(tmp_path);
+                        }
+                    }
+                }
+            }
+
+            let secret_to_feed = h.password.as_ref().filter(|s| !s.is_empty())
+                .or_else(|| h.passphrase.as_ref().filter(|s| !s.is_empty()));
+
+            if let Some(secret) = secret_to_feed {
+                if let Ok(exe_path) = std::env::current_exe() {
+                    let exe_str = exe_path.to_string_lossy().replace('\\', "/");
+                    c.env("SSH_ASKPASS", exe_str);
+                    c.env("SSH_ASKPASS_REQUIRE", "force");
+                    c.env("DISPLAY", "127.0.0.1:0.0");
+                    c.env("OPTERM_ASKPASS_MODE", "1");
+                    c.env("OPTERM_SSH_PASSWORD", secret);
+                    c.arg("-o").arg("PasswordAuthentication=yes");
+                    c.arg("-o").arg("KbdInteractiveAuthentication=yes");
+                    c.arg("-o").arg("PreferredAuthentications=publickey,password,keyboard-interactive");
+                }
+            } else {
+                c.arg("-o").arg("BatchMode=yes");
+            }
+
+            let target = format!("{}@{}", h.username, h.hostname);
+            c.arg(target);
+            c.arg(&remote_init_cmd);
+            c
+        };
+
+        #[cfg(not(target_os = "windows"))]
+        let mut cmd = if is_local {
+            let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/bash".to_string());
+            Command::new(shell)
+        } else {
+            let h = host.as_ref().unwrap();
+            let mut c = Command::new("ssh");
+            c.arg("-tt")
+                .arg("-p")
+                .arg(h.port.to_string())
+                .arg("-o")
+                .arg("StrictHostKeyChecking=accept-new")
+                .arg("-o")
+                .arg("ConnectTimeout=15")
+                .arg("-o")
+                .arg(format!("ServerAliveInterval={}", self.vault.get_settings().await.keep_alive_interval))
+                .arg("-o")
+                .arg("ServerAliveCountMax=20")
+                .arg("-o")
+                .arg("TCPKeepAlive=yes");
+
+            if let Some(ref key_id) = h.private_key_id {
+                if !key_id.is_empty() {
+                    let keys = self.vault.get_ssh_keys().await;
+                    if let Some(key_item) = keys.into_iter().find(|k| &k.id == key_id) {
+                        let tmp_path = std::env::temp_dir().join(format!("opterm_key_{}.pem", uuid::Uuid::new_v4()));
+                        let mut key_content = key_item.private_key.clone();
+                        if !key_content.ends_with('\n') {
+                            key_content.push('\n');
+                        }
+                        if tokio::fs::write(&tmp_path, key_content.as_bytes()).await.is_ok() {
+                            c.arg("-i").arg(&tmp_path);
+                            c.arg("-o").arg("IdentitiesOnly=yes");
+                            temp_key_file = Some(tmp_path);
+                        }
+                    }
+                }
+            }
+
+            let target = format!("{}@{}", h.username, h.hostname);
+            c.arg(target);
+            c.arg(&remote_init_cmd);
+            c
+        };
+
+        cmd.env("TERM", "xterm-256color");
+        cmd.env("COLUMNS", safe_cols.to_string());
+        cmd.env("LINES", safe_rows.to_string());
+        cmd.stdin(std::process::Stdio::piped());
+        cmd.stdout(std::process::Stdio::piped());
+        cmd.stderr(std::process::Stdio::piped());
+
+        let mut child = match cmd.spawn() {
+            Ok(c) => c,
+            Err(e) => {
+                if let Some(ref p) = temp_key_file {
+                    let _ = tokio::fs::remove_file(p).await;
+                }
+                let _ = self.app_handle.emit(&format!("pty-status-{}", pane_id), "disconnected");
+                let err_msg = format!("\r\n\x1b[1;31m[OpTerm Error]\x1b[0m Failed to spawn session: {}\r\n", e);
+                let _ = self.app_handle.emit(&format!("pty-output-{}", pane_id), &err_msg);
+                bail!("Failed to spawn session: {}", e);
+            }
+        };
+
+        let stdin = child.stdin.take();
+        let stdout = child.stdout.take();
+        let stderr = child.stderr.take();
+
+        {
+            let mut panes = self.panes.lock().await;
+            panes.insert(
+                pane_id.clone(),
+                PaneSession {
+                    pane_id: pane_id.clone(),
+                    host_id: host_id.clone(),
+                    pty_writer: stdin,
+                    raw_history: String::new(),
+                    ring_buffer: Vec::new(),
+                    is_connected: true,
+                    cols: safe_cols,
+                    rows: safe_rows,
+                },
+            );
+        }
+
+        let _ = self.app_handle.emit(&format!("pty-status-{}", pane_id), "connected");
+
+        // Spawn async task to detect OS / Distro if remote host and update SQLite silently in background
+        if !is_local {
+            let host_id_clone = host_id.clone();
+            let vault_clone = self.vault.clone();
+            let app_handle_clone = self.app_handle.clone();
+            tokio::spawn(async move {
+                let hosts = vault_clone.get_hosts().await;
+                if let Some(target_host) = hosts.into_iter().find(|h| h.id == host_id_clone) {
+                    if let Some(distro) = probe_remote_os(&target_host, vault_clone.clone()).await {
+                        if target_host.os_distro.as_deref() != Some(distro.as_str()) {
+                            let _ = vault_clone.update_host_os_distro(&host_id_clone, &distro).await;
+                        }
+                        let _ = app_handle_clone.emit("host-os-updated", serde_json::json!({
+                            "hostId": host_id_clone,
+                            "osDistro": distro
+                        }));
+                    }
+                }
+            });
+        }
+
+        // Stdout reader
+        let app_handle_out = self.app_handle.clone();
+        let pane_id_out = pane_id.clone();
+        let panes_out = self.panes.clone();
+        let host_id_out = host_id.clone();
+        let vault_out = self.vault.clone();
+
+        tokio::spawn(async move {
+            let mut buf = [0u8; 8192];
+            let mut reader = stdout;
+            if let Some(mut stream) = reader.take() {
+                while let Ok(n) = stream.read(&mut buf).await {
+                    if n == 0 {
+                        break;
+                    }
+                    let mut text = String::from_utf8_lossy(&buf[..n]).to_string();
+
+                    // Intercept silent OS marker __OPTERM_OS__:<id>:__END_OS__
+                    if let Some(start_idx) = text.find("__OPTERM_OS__:") {
+                        if let Some(rel_end) = text[start_idx..].find(":__END_OS__") {
+                            let end_idx = start_idx + rel_end;
+                            let raw_os = text[start_idx + 14..end_idx].trim().to_lowercase();
+                            let full_end = end_idx + 11;
+                            text.replace_range(start_idx..full_end, "");
+
+                            let detected_distro = match raw_os.as_str() {
+                                s if s.contains("ubuntu") => Some("ubuntu"),
+                                s if s.contains("debian") => Some("debian"),
+                                s if s.contains("kali") => Some("kali"),
+                                s if s.contains("fedora") => Some("fedora"),
+                                s if s.contains("centos") => Some("centos"),
+                                s if s.contains("rhel") || s.contains("rocky") || s.contains("alma") || s.contains("redhat") => Some("rhel"),
+                                s if s.contains("arch") || s.contains("manjaro") => Some("arch"),
+                                s if s.contains("alpine") => Some("alpine"),
+                                s if s.contains("amzn") || s.contains("amazon") => Some("amazon"),
+                                s if s.contains("darwin") || s.contains("mac") => Some("macos"),
+                                s if s.contains("win") || s.contains("msys") || s.contains("mingw") => Some("windows"),
+                                s if !s.is_empty() => Some("linux"),
+                                _ => None,
+                            };
+
+                            if let Some(distro_str) = detected_distro {
+                                let d_owned = distro_str.to_string();
+                                let hid = host_id_out.clone();
+                                let v = vault_out.clone();
+                                let app = app_handle_out.clone();
+                                tokio::spawn(async move {
+                                    let _ = v.update_host_os_distro(&hid, &d_owned).await;
+                                    let _ = app.emit("host-os-updated", serde_json::json!({
+                                        "hostId": hid,
+                                        "osDistro": d_owned
+                                    }));
+                                });
+                            }
+                        }
+                    }
+
+                    if text.is_empty() {
+                        continue;
+                    }
+
+                    {
+                        let mut panes = panes_out.lock().await;
+                        if let Some(session) = panes.get_mut(&pane_id_out) {
+                            session.is_connected = true;
+                            session.raw_history.push_str(&text);
+                            if session.raw_history.len() > 65536 {
+                                session.raw_history = session.raw_history.split_off(session.raw_history.len() - 65536);
+                            }
+                            for line in text.lines() {
+                                session.ring_buffer.push(line.to_string());
+                                if session.ring_buffer.len() > 100 {
+                                    session.ring_buffer.remove(0);
+                                }
+                            }
+                        }
+                    }
+
+                    let _ = app_handle_out.emit(&format!("pty-output-{}", pane_id_out), &text);
+                    let _ = app_handle_out.emit(&format!("pty-status-{}", pane_id_out), "connected");
+                }
+            }
+        });
+
+        // Stderr reader
+        let app_handle_err = self.app_handle.clone();
+        let pane_id_err = pane_id.clone();
+        let panes_err = self.panes.clone();
+
+        tokio::spawn(async move {
+            let mut buf = [0u8; 4096];
+            let mut reader = stderr;
+            if let Some(mut stream) = reader.take() {
+                while let Ok(n) = stream.read(&mut buf).await {
+                    if n == 0 {
+                        break;
+                    }
+                    let text = String::from_utf8_lossy(&buf[..n]).to_string();
+
+                    {
+                        let mut panes = panes_err.lock().await;
+                        if let Some(session) = panes.get_mut(&pane_id_err) {
+                            session.raw_history.push_str(&text);
+                            for line in text.lines() {
+                                session.ring_buffer.push(line.to_string());
+                                if session.ring_buffer.len() > 100 {
+                                    session.ring_buffer.remove(0);
+                                }
+                            }
+                        }
+                    }
+
+                    let _ = app_handle_err.emit(&format!("pty-output-{}", pane_id_err), &text);
+                }
+            }
+        });
+
+        // Exit monitor
+        let app_handle_exit = self.app_handle.clone();
+        let pane_id_exit = pane_id.clone();
+        let panes_exit = self.panes.clone();
+
+        tokio::spawn(async move {
+            let _ = child.wait().await;
+            if let Some(ref p) = temp_key_file {
+                let _ = tokio::fs::remove_file(p).await;
+            }
+
+            {
+                let mut panes = panes_exit.lock().await;
+                if let Some(session) = panes.get_mut(&pane_id_exit) {
+                    session.is_connected = false;
+                    session.pty_writer = None;
+                }
+            }
+
+            let _ = app_handle_exit.emit(&format!("pty-status-{}", pane_id_exit), "disconnected");
+            let exit_note = "\r\n\x1b[2m[Session disconnected]\x1b[0m\r\n";
+            let _ = app_handle_exit.emit(&format!("pty-output-{}", pane_id_exit), exit_note);
+        });
+
+        Ok(true)
+    }
+
+    pub async fn write_data(&self, pane_id: &str, data: Vec<u8>) -> Result<()> {
+        let mut panes = self.panes.lock().await;
+        if let Some(session) = panes.get_mut(pane_id) {
+            if let Some(ref mut stdin) = session.pty_writer {
+                stdin.write_all(&data).await?;
+                stdin.flush().await?;
+            }
+        }
+        Ok(())
+    }
+
+    pub async fn resize(&self, pane_id: &str, cols: u16, rows: u16) -> Result<()> {
+        let mut panes = self.panes.lock().await;
+        if let Some(session) = panes.get_mut(pane_id) {
+            session.cols = cols.max(20);
+            session.rows = rows.max(5);
+        }
+        Ok(())
+    }
+
+    pub async fn close_session(&self, pane_id: &str) -> Result<()> {
+        let mut panes = self.panes.lock().await;
+        panes.remove(pane_id);
+        Ok(())
+    }
+
+    pub async fn list_tmux_sessions(&self, _host_id: &str) -> Vec<String> {
+        vec!["opterm-session".to_string()]
+    }
+}
+
+// Probing remote OS distribution
+async fn probe_remote_os(host: &HostConfig, vault: Arc<VaultManager>) -> Option<String> {
+    #[cfg(target_os = "windows")]
+    let ssh_path = if std::path::Path::new("C:\\Program Files\\Git\\usr\\bin\\ssh.exe").exists() {
+        "C:\\Program Files\\Git\\usr\\bin\\ssh.exe"
+    } else if std::path::Path::new("C:\\Windows\\System32\\OpenSSH\\ssh.exe").exists() {
+        "C:\\Windows\\System32\\OpenSSH\\ssh.exe"
+    } else {
+        "ssh"
+    };
+
+    #[cfg(not(target_os = "windows"))]
+    let ssh_path = "ssh";
+
+    let mut cmd = Command::new(ssh_path);
+    #[cfg(target_os = "windows")]
+    cmd.creation_flags(0x08000000);
+
+    cmd.arg("-p")
+        .arg(host.port.to_string())
+        .arg("-o")
+        .arg("StrictHostKeyChecking=accept-new")
+        .arg("-o")
+        .arg("ConnectTimeout=6");
+
+    let mut tmp_key: Option<std::path::PathBuf> = None;
+    if let Some(ref key_id) = host.private_key_id {
+        if !key_id.is_empty() {
+            let keys = vault.get_ssh_keys().await;
+            if let Some(key_item) = keys.into_iter().find(|k| &k.id == key_id) {
+                let tmp = std::env::temp_dir().join(format!("opterm_probe_{}.pem", uuid::Uuid::new_v4()));
+                let mut key_content = key_item.private_key.clone();
+                if !key_content.ends_with('\n') {
+                    key_content.push('\n');
+                }
+                if tokio::fs::write(&tmp, key_content.as_bytes()).await.is_ok() {
+                    cmd.arg("-i").arg(tmp.to_string_lossy().replace('\\', "/"));
+                    cmd.arg("-o").arg("IdentitiesOnly=yes");
+                    tmp_key = Some(tmp);
+                }
+            }
+        }
+    }
+
+    let secret_to_feed = host.password.as_ref().filter(|s| !s.is_empty())
+        .or_else(|| host.passphrase.as_ref().filter(|s| !s.is_empty()));
+
+    if let Some(secret) = secret_to_feed {
+        if let Ok(exe_path) = std::env::current_exe() {
+            let exe_str = exe_path.to_string_lossy().replace('\\', "/");
+            cmd.env("SSH_ASKPASS", exe_str);
+            cmd.env("SSH_ASKPASS_REQUIRE", "force");
+            cmd.env("DISPLAY", "127.0.0.1:0.0");
+            cmd.env("OPTERM_ASKPASS_MODE", "1");
+            cmd.env("OPTERM_SSH_PASSWORD", secret);
+            cmd.arg("-o").arg("PasswordAuthentication=yes");
+            cmd.arg("-o").arg("KbdInteractiveAuthentication=yes");
+            cmd.arg("-o").arg("PreferredAuthentications=publickey,password,keyboard-interactive");
+        }
+    } else {
+        cmd.arg("-o").arg("BatchMode=yes");
+    }
+
+    let target = format!("{}@{}", host.username, host.hostname);
+    cmd.arg(target);
+    cmd.arg("cat /etc/os-release 2>/dev/null || uname -s");
+
+    let out_res = cmd.output().await;
+    if let Some(ref p) = tmp_key {
+        let _ = tokio::fs::remove_file(p).await;
+    }
+
+    if let Ok(out) = out_res {
+        if out.status.success() {
+            let text = String::from_utf8_lossy(&out.stdout).to_lowercase();
+            // First check exact ID= line from /etc/os-release
+            for line in text.lines() {
+                let trimmed = line.trim();
+                if let Some(val) = trimmed.strip_prefix("id=") {
+                    let clean_id = val.trim_matches(|c| c == '"' || c == '\'');
+                    match clean_id {
+                        "ubuntu" => return Some("ubuntu".to_string()),
+                        "debian" => return Some("debian".to_string()),
+                        "kali" => return Some("kali".to_string()),
+                        "fedora" => return Some("fedora".to_string()),
+                        "centos" => return Some("centos".to_string()),
+                        "rhel" | "rocky" | "almalinux" => return Some("rhel".to_string()),
+                        "arch" | "manjaro" => return Some("arch".to_string()),
+                        "alpine" => return Some("alpine".to_string()),
+                        "amzn" | "amazon" => return Some("amazon".to_string()),
+                        _ => {}
+                    }
+                }
+            }
+            if text.contains("kali") {
+                return Some("kali".to_string());
+            } else if text.contains("ubuntu") {
+                return Some("ubuntu".to_string());
+            } else if text.contains("debian") {
+                return Some("debian".to_string());
+            } else if text.contains("fedora") {
+                return Some("fedora".to_string());
+            } else if text.contains("centos") {
+                return Some("centos".to_string());
+            } else if text.contains("rhel") || text.contains("red hat") || text.contains("rocky") || text.contains("almalinux") {
+                return Some("rhel".to_string());
+            } else if text.contains("arch") {
+                return Some("arch".to_string());
+            } else if text.contains("alpine") {
+                return Some("alpine".to_string());
+            } else if text.contains("amzn") || text.contains("amazon") {
+                return Some("amazon".to_string());
+            } else if text.contains("darwin") {
+                return Some("macos".to_string());
+            } else if text.contains("windows") {
+                return Some("windows".to_string());
+            } else if text.contains("linux") {
+                return Some("linux".to_string());
+            }
+        }
+    }
+
+    None
+}
