@@ -536,33 +536,73 @@ async fn local_fs_get_default_path() -> Result<String, String> {
 // === Native Window Management Commands ===
 #[tauri::command]
 async fn minimize_window(window: tauri::Window) -> Result<(), String> {
-    window.minimize().map_err(|e| e.to_string())
+    #[cfg(desktop)]
+    {
+        window.minimize().map_err(|e| e.to_string())
+    }
+    #[cfg(not(desktop))]
+    {
+        let _ = window;
+        Ok(())
+    }
 }
 
 #[tauri::command]
 async fn maximize_window(window: tauri::Window) -> Result<(), String> {
-    if window.is_maximized().map_err(|e| e.to_string())? {
-        window.unmaximize().map_err(|e| e.to_string())
-    } else {
-        window.maximize().map_err(|e| e.to_string())
+    #[cfg(desktop)]
+    {
+        if window.is_maximized().map_err(|e| e.to_string())? {
+            window.unmaximize().map_err(|e| e.to_string())
+        } else {
+            window.maximize().map_err(|e| e.to_string())
+        }
+    }
+    #[cfg(not(desktop))]
+    {
+        let _ = window;
+        Ok(())
     }
 }
 
 #[tauri::command]
 async fn toggle_fullscreen(window: tauri::Window) -> Result<bool, String> {
-    let is_full = window.is_fullscreen().unwrap_or(false);
-    window.set_fullscreen(!is_full).map_err(|e| e.to_string())?;
-    Ok(!is_full)
+    #[cfg(desktop)]
+    {
+        let is_full = window.is_fullscreen().unwrap_or(false);
+        window.set_fullscreen(!is_full).map_err(|e| e.to_string())?;
+        Ok(!is_full)
+    }
+    #[cfg(not(desktop))]
+    {
+        let _ = window;
+        Ok(false)
+    }
 }
 
 #[tauri::command]
 async fn close_window(window: tauri::Window) -> Result<(), String> {
-    window.close().map_err(|e| e.to_string())
+    #[cfg(desktop)]
+    {
+        window.close().map_err(|e| e.to_string())
+    }
+    #[cfg(not(desktop))]
+    {
+        let _ = window;
+        Ok(())
+    }
 }
 
 #[tauri::command]
 async fn is_window_maximized(window: tauri::Window) -> Result<bool, String> {
-    window.is_maximized().map_err(|e| e.to_string())
+    #[cfg(desktop)]
+    {
+        window.is_maximized().map_err(|e| e.to_string())
+    }
+    #[cfg(not(desktop))]
+    {
+        let _ = window;
+        Ok(false)
+    }
 }
 
 // === Network Tools Commands ===
@@ -649,14 +689,18 @@ async fn query_ai_agent(
 }
 
 pub fn run() {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            if let Some(main_window) = app.get_webview_window("main") {
-                let _ = main_window.show();
-                let _ = main_window.unminimize();
-                let _ = main_window.set_focus();
-            }
-        }))
+    let builder = tauri::Builder::default();
+
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        if let Some(main_window) = app.get_webview_window("main") {
+            let _ = main_window.show();
+            let _ = main_window.unminimize();
+            let _ = main_window.set_focus();
+        }
+    }));
+
+    builder
         .plugin(tauri_plugin_shell::init())
         .setup(|app| {
             let app_handle = app.handle().clone();
@@ -676,6 +720,7 @@ pub fn run() {
                 ai,
             });
 
+            #[cfg(desktop)]
             if let Some(main_window) = app.get_webview_window("main") {
                 let _ = main_window.show();
                 let _ = main_window.unminimize();

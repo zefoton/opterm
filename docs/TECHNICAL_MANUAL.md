@@ -152,7 +152,7 @@ npm.cmd run build
 ```powershell
 npx.cmd tauri build --bundles nsis
 ```
-- **Installer**: `src-tauri/target/release/bundle/nsis/OpTerm_1.2.0_x64-setup.exe`
+- **Installer**: `src-tauri/target/release/bundle/nsis/OpTerm_1.2.1_x64-setup.exe` (4.48 MiB)
 - **Portable**: `src-tauri/target/release/opterm.exe`
 
 #### Linux (Debian Package & AppImage via WSL2 / Ubuntu)
@@ -160,16 +160,21 @@ Dependencies: `libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicat
 ```bash
 cargo tauri build --bundles deb,appimage
 ```
-- **Debian Package**: `src-tauri/target/release/bundle/deb/opterm_1.2.0_amd64.deb`
-- **AppImage**: `src-tauri/target/release/bundle/appimage/opterm_1.2.0_amd64.AppImage`
+- **Debian Package**: `src-tauri/target/release/bundle/deb/OpTerm_1.2.1_amd64.deb` (6.26 MiB)
+- **AppImage**: `src-tauri/target/release/bundle/appimage/OpTerm_1.2.1_amd64.AppImage` (82.60 MiB)
 
-#### Android (APK & AAB via Tauri CLI Mobile)
-Prerequisites: Android Studio, Android SDK Platform 34+, NDK (r25c+), and Java JDK 17+.
-```bash
-npx tauri android init
-npx tauri android build --apk
+#### Android (APK via Tauri CLI Mobile & Gradle)
+Prerequisites: Android SDK Command-line Tools, Build-Tools 34-36, Platform 34-37, NDK r26b, Java JDK 17+.
+```powershell
+# 1. Compile native Rust cdylib:
+cargo build --manifest-path src-tauri/Cargo.toml --target aarch64-linux-android --release
+
+# 2. Package release APK via Gradle:
+cd src-tauri/gen/android
+./gradlew.bat assembleArm64Release
 ```
-- **Universal APK**: `src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk`
+- **Arm64 Release APK**: `src-tauri/gen/android/app/build/outputs/apk/arm64/release/app-arm64-release-unsigned.apk` (1.83 MiB)
+- **Exported Distribution Target**: `target/binaries/OpTerm_1.2.1_arm64.apk`
 
 ---
 

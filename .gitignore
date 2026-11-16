@@ -39,3 +39,9 @@ web/*.msi
 web/*.zip
 OpTerm_*.exe
 OpTerm_*.zip
+src-tauri/gen/android/.gradle/
+src-tauri/gen/android/**/build/
+src-tauri/gen/android/.tauri/
+src-tauri/gen/android/buildSrc/build/
+src-tauri/gen/android/buildSrc/.gradle/
+target/binaries/
