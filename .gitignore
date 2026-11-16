@@ -47,3 +47,4 @@ src-tauri/gen/android/buildSrc/.gradle/
 target/binaries/
 src-tauri/gen/android/app/src/main/assets/
 *.keystore
+web/public/downloads/
