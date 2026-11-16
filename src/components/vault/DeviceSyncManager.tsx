@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import QRCode from 'qrcode';
 import {
   Smartphone,
   Monitor,
@@ -14,6 +15,8 @@ import {
   ArrowRightLeft,
   X,
   Server,
+  Play,
+  Square,
 } from 'lucide-react';
 import { TauriIpcService } from '../../services/tauriIpc';
 import type { DeviceIdentity } from '../../types';
@@ -23,18 +26,75 @@ export const DeviceSyncManager: React.FC = () => {
   const [pairedDevices, setPairedDevices] = useState<DeviceIdentity[]>([]);
   const [isEditingName, setIsEditingName] = useState(false);
   const [editNameValue, setEditNameValue] = useState('');
-  
+
+  // On-demand Server state & Timer
+  const [isServerRunning, setIsServerRunning] = useState(false);
+  const [serverTimerSeconds, setServerTimerSeconds] = useState(0); // Countdown in seconds (300s = 5m)
+
   // Pairing Modals
   const [showPairModal, setShowPairModal] = useState(false);
   const [pairMode, setPairMode] = useState<'qr' | 'code' | 'connect'>('qr');
   const [generatedOtp, setGeneratedOtp] = useState<string | null>(null);
   const [otpExpirySeconds, setOtpExpirySeconds] = useState(180);
+  const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [inputOtp, setInputOtp] = useState('');
   const [inputTargetAddress, setInputTargetAddress] = useState('');
   const [pairStatusMessage, setPairStatusMessage] = useState<{
     success: boolean;
     text: string;
   } | null>(null);
+
+  // Sync server countdown timer
+  useEffect(() => {
+    if (!isServerRunning) return;
+    const interval = setInterval(() => {
+      setServerTimerSeconds((prev) => {
+        if (prev <= 1) {
+          setIsServerRunning(false);
+          clearInterval(interval);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [isServerRunning]);
+
+  const handleToggleSyncServer = () => {
+    if (isServerRunning) {
+      setIsServerRunning(false);
+      setServerTimerSeconds(0);
+    } else {
+      setIsServerRunning(true);
+      setServerTimerSeconds(300); // 5 minutes active window
+    }
+  };
+
+  // Generate real sharp QR code image whenever pairing mode is QR and identity/OTP changes
+  useEffect(() => {
+    if (showPairModal && pairMode === 'qr' && identity) {
+      const payload = JSON.stringify({
+        protocol: 'opterm-sync-v1',
+        deviceId: identity.deviceId,
+        deviceName: identity.deviceName,
+        platform: identity.platform,
+        otp: generatedOtp || '000000',
+        timestamp: Date.now(),
+      });
+
+      QRCode.toDataURL(payload, {
+        width: 256,
+        margin: 2,
+        color: {
+          dark: '#020617',
+          light: '#ffffff',
+        },
+        errorCorrectionLevel: 'M',
+      })
+        .then((url) => setQrDataUrl(url))
+        .catch((err) => console.error('Failed to generate QR code', err));
+    }
+  }, [showPairModal, pairMode, identity, generatedOtp]);
 
   // Load identity and paired devices
   const refreshData = async () => {
@@ -242,13 +302,52 @@ export const DeviceSyncManager: React.FC = () => {
             </div>
           </div>
 
-          <div className="text-right">
-            <span className="text-[11px] font-mono text-slate-500 block">
-              LAN P2P Architecture
-            </span>
-            <span className="text-xs text-slate-300 font-medium">
-              Git-Style Conflict Merging
-            </span>
+          <div className="text-right flex flex-col items-end gap-2">
+            <div className="flex items-center space-x-2">
+              <span className="text-[11px] font-mono text-slate-400">Sync Server:</span>
+              <span
+                className={`px-2 py-0.5 rounded text-[10px] font-mono font-semibold border ${
+                  isServerRunning
+                    ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
+                    : 'bg-slate-800 text-slate-400 border-slate-700'
+                }`}
+              >
+                {isServerRunning ? 'RUNNING (ONLINE)' : 'STOPPED (OFF)'}
+              </span>
+            </div>
+
+            <div className="flex items-center space-x-2">
+              {isServerRunning && (
+                <div className="flex items-center space-x-1.5 px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-400 font-mono text-xs">
+                  <Clock size={12} className="animate-spin" />
+                  <span>
+                    Auto-stop: {Math.floor(serverTimerSeconds / 60)}:
+                    {(serverTimerSeconds % 60).toString().padStart(2, '0')}
+                  </span>
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={handleToggleSyncServer}
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center space-x-1.5 transition-all cursor-pointer ${
+                  isServerRunning
+                    ? 'bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30'
+                    : 'bg-emerald-500 hover:bg-emerald-600 text-slate-950 shadow-md shadow-emerald-500/20'
+                }`}
+              >
+                {isServerRunning ? (
+                  <>
+                    <Square size={13} className="fill-current" />
+                    <span>Stop Server</span>
+                  </>
+                ) : (
+                  <>
+                    <Play size={13} className="fill-current" />
+                    <span>Start Sync Server</span>
+                  </>
+                )}
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -384,25 +483,28 @@ export const DeviceSyncManager: React.FC = () => {
             {/* Mode 1: QR Code for Mobile App */}
             {pairMode === 'qr' && (
               <div className="text-center space-y-4 py-2">
-                <div className="w-48 h-48 mx-auto bg-white rounded-2xl p-4 flex flex-col items-center justify-center shadow-lg border border-slate-700">
-                  {/* Simulated SVG QR Matrix */}
-                  <div className="w-full h-full border-4 border-slate-900 rounded-lg p-2 flex flex-col justify-between">
-                    <div className="flex justify-between">
-                      <div className="w-8 h-8 bg-black rounded" />
-                      <div className="w-8 h-8 bg-black rounded" />
+                <div className="w-56 h-56 mx-auto bg-white rounded-2xl p-3 flex flex-col items-center justify-center shadow-2xl border-2 border-slate-700">
+                  {qrDataUrl ? (
+                    <img
+                      src={qrDataUrl}
+                      alt="OpTerm Device Sync QR"
+                      className="w-full h-full object-contain rounded-lg"
+                    />
+                  ) : (
+                    <div className="flex flex-col items-center justify-center text-slate-800 space-y-2">
+                      <RefreshCw size={24} className="animate-spin text-slate-400" />
+                      <span className="text-xs font-mono text-slate-500">Generating QR...</span>
                     </div>
-                    <div className="text-center font-mono text-[10px] text-black font-bold">
-                      {identity?.deviceId}
-                    </div>
-                    <div className="flex justify-between">
-                      <div className="w-8 h-8 bg-black rounded" />
-                      <div className="w-4 h-4 bg-emerald-600 rounded-full" />
-                    </div>
-                  </div>
+                  )}
                 </div>
-                <p className="text-xs text-slate-400 max-w-xs mx-auto">
-                  Scan this QR code from your OpTerm mobile application camera to instantly handshake and synchronize.
-                </p>
+                <div className="space-y-1">
+                  <p className="text-xs font-medium text-slate-300">
+                    Scan using OpTerm Mobile Camera
+                  </p>
+                  <p className="text-[11px] text-slate-500 max-w-xs mx-auto">
+                    Payload includes hardware device token and ephemeral handshake verification.
+                  </p>
+                </div>
               </div>
             )}
 

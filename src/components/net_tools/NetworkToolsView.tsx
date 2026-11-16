@@ -12,6 +12,7 @@ import {
   ArrowDown,
   ArrowUp,
   Clock,
+  Columns,
 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { TauriIpcService } from '../../services/tauriIpc';
@@ -61,6 +62,10 @@ export const NetworkToolsView: React.FC = () => {
   const { hosts } = useAppStore();
 
   const [activeTab, setActiveTab] = useState<'ping' | 'traceroute' | 'speedtest' | 'dns'>('ping');
+
+  // Dual Panel / Split View State
+  const [isSplitView, setIsSplitView] = useState(false);
+  const [secondaryTab, setSecondaryTab] = useState<'ping' | 'traceroute' | 'speedtest' | 'dns'>('speedtest');
 
   // Common target host input
   const [targetHost, setTargetHost] = useState(hosts[0]?.hostname || '1.1.1.1');
@@ -303,8 +308,8 @@ export const NetworkToolsView: React.FC = () => {
         </div>
       </div>
 
-      {/* Tabs */}
-      <div className="pt-4 pb-1">
+      {/* Tabs & Dual-Panel Split View Toggle */}
+      <div className="pt-4 pb-1 flex flex-wrap items-center justify-between gap-3">
         <div className="inline-flex flex-wrap items-center gap-1 bg-slate-900/90 border border-slate-800 p-1 rounded-xl">
           <button
             type="button"
@@ -356,6 +361,43 @@ export const NetworkToolsView: React.FC = () => {
           >
             <Globe className="w-3.5 h-3.5" />
             <span>DNS Lookup</span>
+          </button>
+        </div>
+
+        {/* Split View Toggle Controls */}
+        <div className="flex items-center space-x-2">
+          {isSplitView && (
+            <div className="inline-flex items-center space-x-1 bg-slate-900 border border-slate-800 p-1 rounded-xl text-xs">
+              <span className="text-[10px] text-slate-500 uppercase px-2 font-mono">Right Panel:</span>
+              {(['ping', 'traceroute', 'speedtest', 'dns'] as const).map((tab) => (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => setSecondaryTab(tab)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-medium capitalize cursor-pointer transition-colors ${
+                    secondaryTab === tab
+                      ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {tab}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setIsSplitView(!isSplitView)}
+            className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border transition-all cursor-pointer ${
+              isSplitView
+                ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40 shadow-sm'
+                : 'bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-white border-slate-800'
+            }`}
+            title={isSplitView ? 'Close Split View (Single Panel)' : 'Open Dual-Panel Split View'}
+          >
+            <Columns className="w-3.5 h-3.5" />
+            <span>{isSplitView ? 'Dual View' : 'Split View'}</span>
           </button>
         </div>
       </div>

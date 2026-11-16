@@ -69,9 +69,6 @@ export const OnboardingWizard: React.FC = () => {
             <div>
               <div className="flex items-center space-x-2">
                 <span className="font-bold text-base text-white tracking-wide">OpTerm</span>
-                <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-slate-800 text-slate-300 border border-slate-700 font-mono">
-                  v1.2.2
-                </span>
                 <span className="text-[10px] font-medium tracking-wide px-1.5 py-0.5 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-mono">
                   by Bezn Project
                 </span>

@@ -30,7 +30,7 @@ export const DOC_PAGES: DocPage[] = [
     slug: 'overview',
     title: 'Overview & Architecture',
     category: 'Getting Started',
-    summary: 'Introduction to OpTerm v1.2.2, local-first cryptography, and native Tauri v2 architecture.',
+    summary: 'Introduction to OpTerm v1.2.3, local-first cryptography, and native Tauri v2 architecture.',
     sections: [
       {
         paragraphs: [
@@ -59,7 +59,7 @@ export const DOC_PAGES: DocPage[] = [
       {
         heading: 'Windows (x64)',
         bullets: [
-          'Download OpTerm_1.2.2_x64-setup.exe from the Downloads page.',
+          'Download OpTerm_1.2.3_x64-setup.exe from the Downloads page.',
           'Run the NSIS installer and follow the setup prompts.',
           'Launch OpTerm from the Start Menu or Desktop shortcut.'
         ],
@@ -69,13 +69,13 @@ export const DOC_PAGES: DocPage[] = [
         code: {
           lang: 'bash',
           caption: 'Install via .deb (Ubuntu/Debian) or run AppImage directly',
-          content: `# Option 1: Debian / Ubuntu package\nsudo apt install ./OpTerm_1.2.2_amd64.deb\nopterm\n\n# Option 2: Universal AppImage\nchmod +x OpTerm_1.2.2_amd64.AppImage\n./OpTerm_1.2.2_amd64.AppImage`,
+          content: `# Option 1: Debian / Ubuntu package\nsudo apt install ./OpTerm_1.2.3_amd64.deb\nopterm\n\n# Option 2: Universal AppImage\nchmod +x OpTerm_1.2.3_amd64.AppImage\n./OpTerm_1.2.3_amd64.AppImage`,
         },
       },
       {
         heading: 'Android (ARM64)',
         bullets: [
-          'Download OpTerm_1.2.2_arm64.apk (Package ID: com.beznproject.opterm.mobile).',
+          'Download OpTerm_1.2.3_arm64.apk (Package ID: com.beznproject.opterm.mobile).',
           'Open the APK file on your Android device and allow installation from your browser or file manager if prompted.',
           'Future signed updates can be installed directly in-place without uninstalling or losing vault data.'
         ],
@@ -395,10 +395,20 @@ export const DOC_PAGES: DocPage[] = [
   },
   {
     slug: 'changelog',
-    title: 'Changelog (v1.2.2)',
+    title: 'Changelog (v1.2.3)',
     category: 'Reference',
-    summary: 'Release notes for OpTerm v1.2.2 and recent milestones.',
+    summary: 'Release notes for OpTerm v1.2.3 and recent milestones.',
     sections: [
+      {
+        heading: 'v1.2.3 (2026-11-16)',
+        bullets: [
+          'High-Fidelity TUI Support: Full ANSI escape sequence pass-through, xterm-256color & TrueColor environment, Alternate Screen Buffer support, and real-time SIGWINCH synchronization for htop, vim, tmux, and lazygit.',
+          'Android Crash Fix & Storage Hardening: App data directory fallback protection preventing SQLite open panics on all Android versions.',
+          'Sharp SVG QR Code & On-Demand Sync Server: Clean SVG QR Code render for instant pairing, manual start/stop server controls, and 5-minute countdown auto-stop timer.',
+          'Dual-Panel Split View in Network Tools: Run two diagnostic utilities simultaneously side-by-side or stacked.',
+          'Removed Version Badges from Setup & Cleaned up Public Version Feeds: Standardized v1.2.3 across all platforms and documentation.',
+        ],
+      },
       {
         heading: 'v1.2.2 (2026-11-16)',
         bullets: [

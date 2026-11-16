@@ -1,6 +1,6 @@
 [package]
 name = "opterm"
-version = "1.2.2"
+version = "1.2.3"
 description = "The Modern SSH Client for Simple Operations by Bezn Project"
 authors = ["Bezn Project <support@beznproject.com>"]
 edition = "2021"

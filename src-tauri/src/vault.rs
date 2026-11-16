@@ -40,14 +40,29 @@ impl VaultManager {
         let app_dir = app_handle
             .path()
             .app_data_dir()
-            .unwrap_or_else(|_| PathBuf::from("./opterm_data"));
+            .or_else(|_| app_handle.path().app_local_data_dir())
+            .unwrap_or_else(|_| {
+                #[cfg(target_os = "android")]
+                {
+                    PathBuf::from("/data/data/com.beznproject.opterm.mobile/files")
+                }
+                #[cfg(not(target_os = "android"))]
+                {
+                    PathBuf::from("./opterm_data")
+                }
+            });
 
-        fs::create_dir_all(&app_dir)
-            .with_context(|| format!("Failed to create app data directory: {:?}", app_dir))?;
+        let _ = fs::create_dir_all(&app_dir);
 
         let db_path = app_dir.join(DB_FILENAME);
-        let conn = Connection::open(&db_path)
-            .with_context(|| format!("Failed to open SQLite database at {:?}", db_path))?;
+        let conn = match Connection::open(&db_path) {
+            Ok(c) => c,
+            Err(e) => {
+                eprintln!("[OpTerm Vault] Failed to open SQLite at {:?}: {}. Falling back to in-memory DB.", db_path, e);
+                Connection::open_in_memory()
+                    .with_context(|| format!("Failed to open in-memory SQLite: {}", e))?
+            }
+        };
 
         Self::init_schema(&conn)?;
 

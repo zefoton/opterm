@@ -748,7 +748,13 @@ pub fn run() {
         .plugin(tauri_plugin_shell::init())
         .setup(|app| {
             let app_handle = app.handle().clone();
-            let vault = Arc::new(VaultManager::new(&app_handle).expect("Vault initialization failed"));
+            let vault = match VaultManager::new(&app_handle) {
+                Ok(v) => Arc::new(v),
+                Err(err) => {
+                    eprintln!("[OpTerm Panic Guard] Vault initialization error: {:?}", err);
+                    panic!("Vault initialization error: {:?}", err);
+                }
+            };
             let ssh = Arc::new(SshManager::new(app_handle.clone(), vault.clone()));
             let forward = Arc::new(ForwardManager::new(vault.clone()));
             let sftp = Arc::new(SftpManager::new(vault.clone(), Some(app_handle.clone())));

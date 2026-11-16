@@ -934,7 +934,7 @@ export const SettingsModal: React.FC = () => {
 
               <div className="flex items-center space-x-2 pt-1">
                 <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-mono font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-                  Version 1.2.2
+                  Version 1.2.3
                 </span>
                 <button
                   type="button"

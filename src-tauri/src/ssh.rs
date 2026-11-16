@@ -174,7 +174,15 @@ impl SshManager {
                 CommandBuilder::new(shell)
             }
         } else {
-            let h = host.as_ref().unwrap();
+            let h = match host.as_ref() {
+                Some(h_ref) => h_ref,
+                None => {
+                    let _ = self.app_handle.emit(&format!("pty-status-{}", pane_id), "disconnected");
+                    let err_msg = "\r\n\x1b[1;31m[OpTerm Error]\x1b[0m Host configuration not found.\r\n";
+                    let _ = self.app_handle.emit(&format!("pty-output-{}", pane_id), err_msg);
+                    bail!("Host not found for pane {}", pane_id);
+                }
+            };
             #[cfg(target_os = "windows")]
             let ssh_path = if std::path::Path::new("C:\\Program Files\\Git\\usr\\bin\\ssh.exe").exists() {
                 "C:\\Program Files\\Git\\usr\\bin\\ssh.exe"

@@ -36,9 +36,6 @@ export const Footer: React.FC<FooterProps> = ({ navigate }) => {
           >
             Security
           </button>
-          <a href="/version.json" className="font-mono hover:text-emerald-400 transition-colors">
-            version.json
-          </a>
         </div>
 
         <span className="font-mono text-[11px]">support@beznproject.com</span>

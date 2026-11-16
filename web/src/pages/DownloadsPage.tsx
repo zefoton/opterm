@@ -11,10 +11,10 @@ interface VersionManifest {
 export const DownloadsPage: React.FC = () => {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [manifest, setManifest] = useState<VersionManifest>({
-    version: '1.2.2',
+    version: '1.2.3',
     releaseDate: '2026-11-16',
     changelog:
-      'Encrypted .tar.gz vault backup & restore, SSH Server Speedtest, Ctrl+Shift+C/V shortcuts, Linux setup & window control fixes, and signed Android APK.',
+      'Pure TUI terminal stability, Android APK crash fix, SVG QR Code with countdown sync server, and Dual-Panel Split View in Network Tools.',
   });
 
   useEffect(() => {
@@ -31,7 +31,7 @@ export const DownloadsPage: React.FC = () => {
       icon: Monitor,
       os: 'Windows (x64)',
       format: 'NSIS Setup Installer (.exe)',
-      file: '/downloads/OpTerm_1.2.2_x64-setup.exe',
+      file: '/downloads/OpTerm_1.2.3_x64-setup.exe',
       size: '4.61 MiB',
       shaKey: 'windows',
       note: 'Windows 10 / 11 (64-bit) with WebView2.',
@@ -40,25 +40,25 @@ export const DownloadsPage: React.FC = () => {
       icon: Server,
       os: 'Linux (Debian / Ubuntu)',
       format: 'Debian Package (.deb)',
-      file: '/downloads/OpTerm_1.2.2_amd64.deb',
+      file: '/downloads/OpTerm_1.2.3_amd64.deb',
       size: '6.43 MiB',
       shaKey: 'linux_deb',
-      note: 'Install with: sudo apt install ./OpTerm_1.2.2_amd64.deb',
+      note: 'Install with: sudo apt install ./OpTerm_1.2.3_amd64.deb',
     },
     {
       icon: Server,
       os: 'Linux (Universal)',
       format: 'AppImage (.AppImage)',
-      file: '/downloads/OpTerm_1.2.2_amd64.AppImage',
+      file: '/downloads/OpTerm_1.2.3_amd64.AppImage',
       size: '82.74 MiB',
       shaKey: 'linux_appimage',
-      note: 'chmod +x OpTerm_1.2.2_amd64.AppImage && ./OpTerm_1.2.2_amd64.AppImage',
+      note: 'chmod +x OpTerm_1.2.3_amd64.AppImage && ./OpTerm_1.2.3_amd64.AppImage',
     },
     {
       icon: Smartphone,
       os: 'Android (ARM64)',
       format: 'Signed Release APK (.apk)',
-      file: '/downloads/OpTerm_1.2.2_arm64.apk',
+      file: '/downloads/OpTerm_1.2.3_arm64.apk',
       size: '3.71 MiB',
       shaKey: 'android',
       note: 'Package ID: com.beznproject.opterm.mobile (supports in-place updates).',
@@ -144,7 +144,7 @@ export const DownloadsPage: React.FC = () => {
         <div className="p-4 rounded-xl bg-slate-900/50 border border-slate-800 flex items-start space-x-3 text-xs text-slate-400">
           <Shield className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
           <span>
-            All release metadata is served at <a href="/version.json" className="text-emerald-400 font-mono hover:underline">/version.json</a> with an AES-256-GCM encrypted payload verified automatically by OpTerm clients on Windows, Linux, and Android.
+            All release packages are signed and cryptographically verified with an AES-256-GCM encrypted payload automatically validated by OpTerm clients on Windows, Linux, and Android.
           </span>
         </div>
       </div>

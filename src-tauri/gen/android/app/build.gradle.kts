@@ -22,8 +22,8 @@ android {
         applicationId = "com.beznproject.opterm.mobile"
         minSdk = 24
         targetSdk = 37
-        versionCode = tauriProperties.getProperty("tauri.android.versionCode", "122").toInt()
-        versionName = tauriProperties.getProperty("tauri.android.versionName", "1.2.2")
+        versionCode = tauriProperties.getProperty("tauri.android.versionCode", "123").toInt()
+        versionName = tauriProperties.getProperty("tauri.android.versionName", "1.2.3")
     }
     signingConfigs {
         create("release") {

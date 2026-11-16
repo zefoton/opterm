@@ -1058,7 +1058,7 @@ export const TauriIpcService = {
     const res = await fetch(url);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
-    const currentVersion = '1.2.2';
+    const currentVersion = '1.2.3';
     return {
       hasUpdate: data.version !== currentVersion && data.version > currentVersion,
       currentVersion,
