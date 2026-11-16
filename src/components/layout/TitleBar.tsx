@@ -39,6 +39,7 @@ export const TitleBar: React.FC = () => {
     currentView,
     broadcastInput,
     setBroadcastInput,
+    updateInfo,
   } = useAppStore();
 
   const [isMaximized, setIsMaximized] = useState(false);
@@ -453,21 +454,28 @@ export const TitleBar: React.FC = () => {
         <button
           type="button"
           onClick={() => setSettingsModalOpen(true)}
-          className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/80 transition-colors cursor-pointer"
-          title="Preferences & Settings (Ctrl+,)"
+          className="relative p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/80 transition-colors cursor-pointer"
+          title={
+            updateInfo?.hasUpdate
+              ? `Update Available (v${updateInfo.latestVersion}) — Preferences (Ctrl+,)`
+              : 'Preferences & Settings (Ctrl+,)'
+          }
           aria-label="Preferences & Settings"
         >
           <Settings className="w-3.5 h-3.5" />
+          {updateInfo?.hasUpdate && (
+            <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-emerald-400 ring-2 ring-slate-950 animate-pulse" />
+          )}
         </button>
 
         {/* 4. Thin Vertical Divider */}
         <div
           style={{ backgroundColor: 'var(--border-color)' }}
-          className="hidden md:block h-4 w-[1px] mx-1.5 shrink-0"
+          className="hidden sm:block h-4 w-[1px] mx-1.5 shrink-0"
         />
 
         {/* 5. Native Window Controls (-, □, ×) */}
-        <div className="hidden md:flex items-center">
+        <div className="hidden sm:flex items-center">
           <button
             type="button"
             onClick={handleMinimize}

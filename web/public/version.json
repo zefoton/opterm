@@ -1,0 +1,20 @@
+{
+  "version": "1.2.2",
+  "versionCode": 122,
+  "releaseDate": "2026-11-16",
+  "changelog": "Added encrypted .tar.gz vault backup & restore, SSH Server Speedtest, Ctrl+Shift+C/V terminal shortcuts, Linux setup & window control fixes, and cross-platform encrypted update notifications.",
+  "downloads": {
+    "windows": "https://opterm.beznproject.com/downloads/OpTerm_1.2.2_x64-setup.exe",
+    "linux_deb": "https://opterm.beznproject.com/downloads/OpTerm_1.2.2_amd64.deb",
+    "linux_appimage": "https://opterm.beznproject.com/downloads/OpTerm_1.2.2_amd64.AppImage",
+    "android": "https://opterm.beznproject.com/downloads/OpTerm_1.2.2_arm64.apk",
+    "macos": "https://opterm.beznproject.com/#download"
+  },
+  "sha256": {
+    "windows": "9f9be109551c647377b1ee2350c4c4ed107906c04344129eb19a5df3ec18f4fb",
+    "linux_deb": "766ac880e8d4a20d8f4c478f6b6189b61debcabc2ec69795d296d8befc2226a1",
+    "linux_appimage": "fd85f346ec2170d2460f18082604cb618ddff1bb873915b69c46b15b80d0e13a",
+    "android": "defa3dee90759e6a0bd19e35e7acad915f916e47ecd94b3e11ceda903e745604"
+  },
+  "encryptedPayload": "t2TWV1JL7aeIrUvaZk0LTBbbJqAGdGppz2ie1Lf3zsEId7yzCG1iGAXONShhYZbGI2k+B8UDcVuEpkBEZQfb5W7KYaXlOOTBJ/ByLUh5xLTxK48jV2MPHGNlujJVjfjhXnoYZ2GkVV3DTj4BXGFvRzekF2D9tCTd8ArFX/3xwbN7d2c8SPyNk23t6VxjvMVoQwc1bwjelhOvbllAOkmC0H1Oeugl7S/ond7+Sd1kQl2BzNOn5alYzybSCsB6AZb62geTgxrf4NyiMmEzPKSwOsG4oEq7PZvI7CK+JP1NLNTFfrlk1NxaL0NqsiyEFdHZrbDuKdefskYQmp2N9NV5eQOz3SNmh4dVTeCordyT4pMwY9J0/u+DHbKJdjXqn1TM1DMQ4xJfJHABZrcNp1M/NzZYGiGOHTf0E/+aKSP4gz0BilSPuBnXfoaoWUj/eFBI4VEBYWlO1MS9TQUeFg/5lY5vYjODJlAEd5w/gAu8Qt5+CjzwMd2+6ZQb1ags3hvOri9lMDYncJzMgua3E1nBTqnWSjRyhp1liLyxNWq7jONmNN7efvwjUk5+Yixlwwv+KNndrTxvp9MjrY1WXmwC8U3mceRVmmakNvHptYG6u1ruFme38+gxabAQerReyKEkkr5vf9VOmzdzLRpZ4CXx2iFfr0oSUO4Yq3FYYc12pE9agT1pK9ARAdSAXbiCoYFKDG12C7YdaLdc2N4NalLu7Jz9GuHv1HsxEDdMEBNo+6qJ+ioc8w8LJxaOO3CC64FmqAy01RTe2dYu8sC9dNyst5axWNQtBQ0AokkzvhdHVPLpq1pN1qe8ETSJQG2bZTlYm6mD+KijPGhgujofRhdsR6TJXVf+U38Olt7jrh6cDqYhxJr8Las5EGPAkgOhaxLvaZKbrI7zxwBy9/V0s+jiu8GoFoVF2adoH+eAYo5cC3tqCgNTvxKvlAiBHdu3oTAf0O9/mpskHIKtLZit2bZFBMJxoBInYaQYnf/rTSDTJwYeGa66PEqXAf3XpVLKM3XQT2Lr8BqwmHH+apt8Ft2cVjmhlRTt8V6jXqjoi/QpvhvUXWgXGFcMZN2YMRAhzXeE5hFYfJIf+PwFZiuv+/hEJoknRXa4zaO93i1xapzbf6wANDQpdh2YQtro9ErMujmT0Z1VpIIfAAlOo3n12JMpojAyffa6Ma+uogsGQV/xNqRD0SX2sfqel8huj+CJtxBohyUdzmw8yMynyCRJIVfFZAIoGPDvmoJXaGrU+oES8oNIt314rfu+9gw61ipEqrtEUCa4y5LL1KrezQHh0y5DULCTcV0hjMLIUHYsOAftnieOIRu220le8jNshx4yEFfb4N+mtEk="
+}

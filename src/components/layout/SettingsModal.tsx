@@ -12,6 +12,11 @@ import {
   EyeOff,
   Save,
   Palette,
+  Archive,
+  Download,
+  Upload,
+  Lock,
+  ExternalLink,
 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { TauriIpcService } from '../../services/tauriIpc';
@@ -21,9 +26,26 @@ import { UI_THEMES, applyUiTheme } from '../../themes/uiThemes';
 import logoImg from '../../assets/logo.png';
 
 export const SettingsModal: React.FC = () => {
-  const { settingsModalOpen, setSettingsModalOpen, settings, saveSettings } = useAppStore();
+  const {
+    settingsModalOpen,
+    setSettingsModalOpen,
+    settings,
+    saveSettings,
+    updateInfo,
+    isCheckingUpdate,
+    checkForUpdates,
+    reloadAllVaultData,
+  } = useAppStore();
 
-  const [activeTab, setActiveTab] = useState<'ai' | 'terminal' | 'shortcuts' | 'about'>('terminal');
+  const [activeTab, setActiveTab] = useState<'ai' | 'terminal' | 'shortcuts' | 'backup' | 'about'>('terminal');
+
+  // Backup & Restore state
+  const [exportPassphrase, setExportPassphrase] = useState('');
+  const [exportPassphraseConfirm, setExportPassphraseConfirm] = useState('');
+  const [restorePassphrase, setRestorePassphrase] = useState('');
+  const [restoreFile, setRestoreFile] = useState<File | null>(null);
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [backupMessage, setBackupMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   // Form state
   const [provider, setProvider] = useState(settings.aiProvider || 'openai');
@@ -164,6 +186,101 @@ export const SettingsModal: React.FC = () => {
     }, 650);
   };
 
+  const handleExportBackup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBackupMessage(null);
+    if (exportPassphrase.trim().length < 4) {
+      setBackupMessage({ type: 'error', text: 'Encryption passphrase must be at least 4 characters.' });
+      return;
+    }
+    if (exportPassphrase !== exportPassphraseConfirm) {
+      setBackupMessage({ type: 'error', text: 'Passphrase confirmation does not match.' });
+      return;
+    }
+
+    setBackupBusy(true);
+    try {
+      const b64 = await TauriIpcService.exportEncryptedBackup(exportPassphrase);
+      const binStr = atob(b64);
+      const bytes = new Uint8Array(binStr.length);
+      for (let i = 0; i < binStr.length; i++) {
+        bytes[i] = binStr.charCodeAt(i);
+      }
+      const blob = new Blob([bytes], { type: 'application/gzip' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const dateTag = new Date().toISOString().slice(0, 10);
+      a.href = url;
+      a.download = `opterm-vault-backup-${dateTag}.tar.gz`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+
+      setExportPassphrase('');
+      setExportPassphraseConfirm('');
+      setBackupMessage({
+        type: 'success',
+        text: 'Encrypted .tar.gz backup exported successfully (Argon2id + AES-256-GCM).',
+      });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setBackupMessage({ type: 'error', text: msg });
+    } finally {
+      setBackupBusy(false);
+    }
+  };
+
+  const handleRestoreBackup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBackupMessage(null);
+    if (!restoreFile) {
+      setBackupMessage({ type: 'error', text: 'Please select an encrypted .tar.gz backup file.' });
+      return;
+    }
+    if (!restorePassphrase) {
+      setBackupMessage({ type: 'error', text: 'Please enter the decryption passphrase.' });
+      return;
+    }
+
+    setBackupBusy(true);
+    try {
+      const buffer = await restoreFile.arrayBuffer();
+      const bytes = new Uint8Array(buffer);
+      let binary = '';
+      for (let i = 0; i < bytes.byteLength; i++) {
+        binary += String.fromCharCode(bytes[i]);
+      }
+      const b64 = btoa(binary);
+      const count = await TauriIpcService.importEncryptedBackup(b64, restorePassphrase);
+      await reloadAllVaultData();
+      setRestorePassphrase('');
+      setRestoreFile(null);
+      setBackupMessage({
+        type: 'success',
+        text: `Vault restored successfully (${count} encrypted records imported into SQLite).`,
+      });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setBackupMessage({ type: 'error', text: msg });
+    } finally {
+      setBackupBusy(false);
+    }
+  };
+
+  const handleOpenDownloadUrl = async (url: string) => {
+    try {
+      if (typeof window !== 'undefined' && window.__TAURI_INTERNALS__) {
+        const { open } = await import('@tauri-apps/plugin-shell');
+        await open(url);
+        return;
+      }
+    } catch {
+      // Fallback to window.open
+    }
+    window.open(url, '_blank', 'noopener,noreferrer');
+  };
+
   return (
     <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4 select-none">
       <div className="w-full max-w-2xl bg-slate-900 border border-slate-800 rounded-xl shadow-2xl overflow-hidden flex flex-col max-h-[88vh] animate-in fade-in zoom-in-95 duration-150">
@@ -194,17 +311,19 @@ export const SettingsModal: React.FC = () => {
               { id: 'terminal', label: 'Terminal & Theme', icon: Terminal },
               { id: 'ai', label: 'AI Provider', icon: Sparkles },
               { id: 'shortcuts', label: 'Hotkeys & Shortcuts', icon: Keyboard },
+              { id: 'backup', label: 'Backup', icon: Archive },
               { id: 'about', label: 'About', icon: Info },
             ] as const
           ).map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
+            const showDot = tab.id === 'about' && updateInfo?.hasUpdate;
             return (
               <button
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center space-x-2 px-3.5 py-2 rounded-xl border text-xs font-semibold whitespace-nowrap transition-all cursor-pointer shrink-0 ${
+                className={`relative flex items-center space-x-2 px-3.5 py-2 rounded-xl border text-xs font-semibold whitespace-nowrap transition-all cursor-pointer shrink-0 ${
                   isActive
                     ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30 shadow-sm'
                     : 'bg-transparent text-slate-400 border-transparent hover:text-slate-200 hover:bg-slate-800/60'
@@ -212,6 +331,9 @@ export const SettingsModal: React.FC = () => {
               >
                 <Icon className="w-3.5 h-3.5 shrink-0" />
                 <span>{tab.label}</span>
+                {showDot && (
+                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                )}
               </button>
             );
           })}
@@ -667,9 +789,125 @@ export const SettingsModal: React.FC = () => {
             </div>
           )}
 
-          {/* TAB 4: About / Information */}
+          {/* TAB 4: Encrypted Backup & Restore (.tar.gz) */}
+          {activeTab === 'backup' && (
+            <div className="space-y-4">
+              <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-start space-x-3">
+                <Lock className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                <div className="space-y-0.5">
+                  <h4 className="text-xs font-semibold text-emerald-300">
+                    Zero-Knowledge Encrypted Vault Archive (.tar.gz)
+                  </h4>
+                  <p className="text-[11px] text-slate-300 leading-relaxed">
+                    Exports all hosts, groups, SSH keys, snippets, workspaces, known hosts, port forwards, and preferences into a <span className="font-mono text-emerald-300">.tar.gz</span> archive. All vault contents inside are encrypted with <span className="font-mono">Argon2id + AES-256-GCM</span> and remain unreadable ciphertext even if manually extracted.
+                  </p>
+                </div>
+              </div>
+
+              {backupMessage && (
+                <div
+                  className={`p-3 rounded-lg border flex items-center space-x-2 text-xs ${
+                    backupMessage.type === 'success'
+                      ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                      : 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+                  }`}
+                >
+                  {backupMessage.type === 'success' ? (
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  ) : (
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                  )}
+                  <span>{backupMessage.text}</span>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <form
+                  onSubmit={handleExportBackup}
+                  className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-3"
+                >
+                  <div className="flex items-center space-x-2 text-white font-semibold">
+                    <Download className="w-4 h-4 text-emerald-400" />
+                    <span>Export Encrypted Backup</span>
+                  </div>
+                  <div>
+                    <label className="text-[11px] text-slate-400 block mb-1">Encryption Passphrase</label>
+                    <input
+                      type="password"
+                      required
+                      minLength={4}
+                      value={exportPassphrase}
+                      onChange={(e) => setExportPassphrase(e.target.value)}
+                      placeholder="Min 4 characters..."
+                      className="w-full bg-slate-900 border border-slate-700 rounded-md px-3 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] text-slate-400 block mb-1">Confirm Passphrase</label>
+                    <input
+                      type="password"
+                      required
+                      minLength={4}
+                      value={exportPassphraseConfirm}
+                      onChange={(e) => setExportPassphraseConfirm(e.target.value)}
+                      placeholder="Repeat passphrase..."
+                      className="w-full bg-slate-900 border border-slate-700 rounded-md px-3 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={backupBusy}
+                    className="w-full py-2 bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-semibold rounded-lg text-xs flex items-center justify-center space-x-1.5 transition-colors cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>{backupBusy ? 'Encrypting...' : 'Export .tar.gz Backup'}</span>
+                  </button>
+                </form>
+
+                <form
+                  onSubmit={handleRestoreBackup}
+                  className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-3"
+                >
+                  <div className="flex items-center space-x-2 text-white font-semibold">
+                    <Upload className="w-4 h-4 text-sky-400" />
+                    <span>Restore Encrypted Backup</span>
+                  </div>
+                  <div>
+                    <label className="text-[11px] text-slate-400 block mb-1">Select .tar.gz Archive</label>
+                    <input
+                      type="file"
+                      accept=".tar.gz,.gz"
+                      onChange={(e) => setRestoreFile(e.target.files?.[0] || null)}
+                      className="w-full text-[11px] text-slate-300 file:mr-2 file:py-1 file:px-2.5 file:rounded file:border-0 file:text-[11px] file:font-semibold file:bg-slate-800 file:text-slate-200 hover:file:bg-slate-700"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] text-slate-400 block mb-1">Decryption Passphrase</label>
+                    <input
+                      type="password"
+                      required
+                      value={restorePassphrase}
+                      onChange={(e) => setRestorePassphrase(e.target.value)}
+                      placeholder="Enter backup passphrase..."
+                      className="w-full bg-slate-900 border border-slate-700 rounded-md px-3 py-1.5 text-xs text-white focus:outline-none focus:border-sky-500"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={backupBusy}
+                    className="w-full py-2 bg-sky-500 hover:bg-sky-400 disabled:opacity-50 text-slate-950 font-semibold rounded-lg text-xs flex items-center justify-center space-x-1.5 transition-colors cursor-pointer"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>{backupBusy ? 'Decrypting...' : 'Restore Vault'}</span>
+                  </button>
+                </form>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 5: About / Information & Update Check */}
           {activeTab === 'about' && (
-            <div className="py-8 px-4 flex flex-col items-center text-center space-y-4">
+            <div className="py-6 px-4 flex flex-col items-center text-center space-y-4">
               <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 shadow-inner">
                 <img
                   src={logoImg}
@@ -694,17 +932,57 @@ export const SettingsModal: React.FC = () => {
                 </p>
               </div>
 
-              <div className="pt-2">
+              <div className="flex items-center space-x-2 pt-1">
                 <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-mono font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-                  Version 1.2.0
+                  Version 1.2.2
                 </span>
+                <button
+                  type="button"
+                  onClick={() => checkForUpdates()}
+                  disabled={isCheckingUpdate}
+                  className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors cursor-pointer"
+                >
+                  <RefreshCw className={`w-3 h-3 ${isCheckingUpdate ? 'animate-spin' : ''}`} />
+                  <span>{isCheckingUpdate ? 'Checking...' : 'Check for Updates'}</span>
+                </button>
               </div>
+
+              {updateInfo?.hasUpdate ? (
+                <div className="w-full max-w-md p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-left space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-emerald-300 flex items-center space-x-1.5">
+                      <Sparkles className="w-4 h-4" />
+                      <span>New Version Available: v{updateInfo.latestVersion}</span>
+                    </span>
+                    {updateInfo.encryptedVerified && (
+                      <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                        AEAD Verified
+                      </span>
+                    )}
+                  </div>
+                  {updateInfo.changelog && (
+                    <p className="text-[11px] text-slate-300 leading-relaxed">{updateInfo.changelog}</p>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleOpenDownloadUrl(updateInfo.downloadUrl)}
+                    className="w-full py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold rounded-lg text-xs flex items-center justify-center space-x-1.5 transition-colors cursor-pointer"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>Download & Update to v{updateInfo.latestVersion}</span>
+                  </button>
+                </div>
+              ) : updateInfo ? (
+                <p className="text-[11px] text-slate-500 font-mono">
+                  You are running the latest version (v{updateInfo.currentVersion}).
+                </p>
+              ) : null}
             </div>
           )}
         </div>
 
         {/* Footer */}
-        {activeTab !== 'shortcuts' && activeTab !== 'about' && (
+        {activeTab !== 'shortcuts' && activeTab !== 'backup' && activeTab !== 'about' && (
           <div className="px-5 py-3 border-t border-slate-800 bg-slate-950/80 flex items-center justify-between">
             <span className="text-[11px] text-slate-400">
               {savedSuccess ? (

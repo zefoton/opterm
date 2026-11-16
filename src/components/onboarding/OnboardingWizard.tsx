@@ -48,10 +48,10 @@ export const OnboardingWizard: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-in fade-in duration-300 select-none">
-      <div className="w-full max-w-2xl bg-slate-900 border border-slate-800 rounded-2xl shadow-[0_0_50px_rgba(0,0,0,0.8)] overflow-hidden flex flex-col transition-all">
+    <div className="fixed top-10 inset-x-0 bottom-0 z-40 flex items-center justify-center bg-black/85 backdrop-blur-md p-3 sm:p-4 animate-in fade-in duration-300 select-none">
+      <div className="w-full max-w-2xl max-h-[calc(100vh-4rem)] bg-slate-900 border border-slate-800 rounded-2xl shadow-[0_0_50px_rgba(0,0,0,0.8)] overflow-hidden flex flex-col transition-all">
         {/* Step Progress Bar */}
-        <div className="h-1 w-full bg-slate-800 flex">
+        <div className="h-1 w-full bg-slate-800 flex shrink-0">
           <div
             className="h-full bg-emerald-500 transition-all duration-300"
             style={{ width: `${(step / 3) * 100}%` }}
@@ -59,7 +59,7 @@ export const OnboardingWizard: React.FC = () => {
         </div>
 
         {/* Wizard Header */}
-        <div className="px-8 pt-7 pb-4 flex items-center justify-between border-b border-slate-800/80">
+        <div className="px-6 sm:px-8 pt-5 pb-4 flex items-center justify-between border-b border-slate-800/80 shrink-0">
           <div className="flex items-center space-x-3">
             <img
               src={logoImg}
@@ -69,6 +69,9 @@ export const OnboardingWizard: React.FC = () => {
             <div>
               <div className="flex items-center space-x-2">
                 <span className="font-bold text-base text-white tracking-wide">OpTerm</span>
+                <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-slate-800 text-slate-300 border border-slate-700 font-mono">
+                  v1.2.2
+                </span>
                 <span className="text-[10px] font-medium tracking-wide px-1.5 py-0.5 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-mono">
                   by Bezn Project
                 </span>
@@ -77,7 +80,7 @@ export const OnboardingWizard: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex items-center space-x-1.5 text-xs text-slate-400 font-mono">
+          <div className="flex items-center space-x-1.5 text-xs text-slate-400 font-mono shrink-0">
             <span className="text-emerald-400 font-bold">Step {step}</span>
             <span>/</span>
             <span>3</span>
@@ -85,7 +88,7 @@ export const OnboardingWizard: React.FC = () => {
         </div>
 
         {/* Wizard Step Content */}
-        <div className="p-8 flex-1 min-h-[400px] flex flex-col justify-between">
+        <div className="p-6 sm:p-8 flex-1 overflow-y-auto flex flex-col justify-between">
           {step === 1 && (
             <div className="space-y-5 animate-in fade-in zoom-in-95 duration-200">
               <div className="text-center space-y-1.5">

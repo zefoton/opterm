@@ -260,12 +260,54 @@ pub struct TracerouteHopResult {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct PortScanResult {
-    pub port: u16,
-    pub open: bool,
+pub struct SpeedtestProgressPayload {
+    #[serde(rename = "sessionId")]
+    pub session_id: String,
+    #[serde(rename = "hostId")]
+    pub host_id: String,
+    pub phase: String, // "latency" | "download" | "upload" | "complete" | "error"
+    #[serde(rename = "progressPct")]
+    pub progress_pct: f64,
+    #[serde(rename = "downloadMbps")]
+    pub download_mbps: f64,
+    #[serde(rename = "uploadMbps")]
+    pub upload_mbps: f64,
     #[serde(rename = "latencyMs")]
     pub latency_ms: f64,
-    pub service: String,
+    #[serde(rename = "minLatencyMs")]
+    pub min_latency_ms: f64,
+    #[serde(rename = "maxLatencyMs")]
+    pub max_latency_ms: f64,
+    #[serde(rename = "jitterMs")]
+    pub jitter_ms: f64,
+    #[serde(rename = "packetLossPct")]
+    pub packet_loss_pct: f64,
+    #[serde(rename = "downloadSamples")]
+    pub download_samples: Vec<f64>,
+    #[serde(rename = "uploadSamples")]
+    pub upload_samples: Vec<f64>,
+    #[serde(rename = "error")]
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UpdateCheckResult {
+    #[serde(rename = "hasUpdate")]
+    pub has_update: bool,
+    #[serde(rename = "currentVersion")]
+    pub current_version: String,
+    #[serde(rename = "latestVersion")]
+    pub latest_version: String,
+    #[serde(rename = "versionCode")]
+    pub version_code: u32,
+    pub changelog: String,
+    #[serde(rename = "releaseDate")]
+    pub release_date: String,
+    #[serde(rename = "downloadUrl")]
+    pub download_url: String,
+    pub sha256: Option<String>,
+    #[serde(rename = "encryptedVerified")]
+    pub encrypted_verified: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

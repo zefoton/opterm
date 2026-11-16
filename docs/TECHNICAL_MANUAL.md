@@ -1,5 +1,5 @@
 # OpTerm Technical & Architectural Manual
-### Version 1.2.1 &bull; Created & Engineered by Bezn Project
+### Version 1.2.2 &bull; Created & Engineered by Bezn Project
 
 ---
 
@@ -152,7 +152,7 @@ npm.cmd run build
 ```powershell
 npx.cmd tauri build --bundles nsis
 ```
-- **Installer**: `src-tauri/target/release/bundle/nsis/OpTerm_1.2.1_x64-setup.exe` (4.48 MiB)
+- **Installer**: `src-tauri/target/release/bundle/nsis/OpTerm_1.2.2_x64-setup.exe` (4.61 MiB)
 - **Portable**: `src-tauri/target/release/opterm.exe`
 
 #### Linux (Debian Package & AppImage via WSL2 / Ubuntu)
@@ -160,21 +160,21 @@ Dependencies: `libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicat
 ```bash
 cargo tauri build --bundles deb,appimage
 ```
-- **Debian Package**: `src-tauri/target/release/bundle/deb/OpTerm_1.2.1_amd64.deb` (6.26 MiB)
-- **AppImage**: `src-tauri/target/release/bundle/appimage/OpTerm_1.2.1_amd64.AppImage` (82.60 MiB)
+- **Debian Package**: `src-tauri/target/release/bundle/deb/OpTerm_1.2.2_amd64.deb` (6.43 MiB)
+- **AppImage**: `src-tauri/target/release/bundle/appimage/OpTerm_1.2.2_amd64.AppImage` (82.74 MiB)
 
-#### Android (APK via Tauri CLI Mobile & Gradle)
-Prerequisites: Android SDK Command-line Tools, Build-Tools 34-36, Platform 34-37, NDK r26b, Java JDK 17+.
+#### Android (Signed Release APK — `com.beznproject.opterm.mobile`)
+Prerequisites: Android SDK Command-line Tools, Build-Tools 34-36, Platform 34-37, NDK r26b, Java JDK 17+, and `opterm-release.keystore`.
 ```powershell
 # 1. Compile native Rust cdylib:
-cargo build --manifest-path src-tauri/Cargo.toml --target aarch64-linux-android --release
+npx @tauri-apps/cli android build --apk --target aarch64
 
-# 2. Package release APK via Gradle:
+# 2. Package & sign release APK via Gradle:
 cd src-tauri/gen/android
 ./gradlew.bat assembleArm64Release
 ```
-- **Arm64 Release APK**: `src-tauri/gen/android/app/build/outputs/apk/arm64/release/app-arm64-release-unsigned.apk` (1.83 MiB)
-- **Exported Distribution Target**: `target/binaries/OpTerm_1.2.1_arm64.apk`
+- **Signed Arm64 Release APK**: `src-tauri/gen/android/app/build/outputs/apk/arm64/release/app-arm64-release.apk` (3.71 MiB)
+- **Exported Distribution Target**: `target/binaries/OpTerm_1.2.2_arm64.apk`
 
 ---
 

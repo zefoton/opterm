@@ -59,6 +59,7 @@ export const HostManager: React.FC = () => {
     x: number;
     y: number;
   } | null>(null);
+  const groupContextMenuRef = useRef<HTMLDivElement>(null);
 
   // Rename group modal
   const [renameTarget, setRenameTarget] = useState<{ id: string; name: string } | null>(null);
@@ -74,7 +75,9 @@ export const HostManager: React.FC = () => {
       if (addDropdownRef.current && !addDropdownRef.current.contains(e.target as Node)) {
         setAddDropdownOpen(false);
       }
-      setGroupContextMenu(null);
+      if (groupContextMenuRef.current && !groupContextMenuRef.current.contains(e.target as Node)) {
+        setGroupContextMenu(null);
+      }
     };
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
@@ -446,6 +449,7 @@ export const HostManager: React.FC = () => {
       {/* Group Right-Click Context Menu */}
       {groupContextMenu && (
         <div
+          ref={groupContextMenuRef}
           style={{ top: groupContextMenu.y, left: groupContextMenu.x }}
           className="fixed bg-slate-900 border border-slate-800 rounded-lg shadow-2xl py-1 z-50 text-xs w-44 animate-in fade-in zoom-in-95 duration-100"
         >
@@ -630,11 +634,11 @@ export const HostManager: React.FC = () => {
                 )}
               </button>
             </div>
-            <div className="flex-1 min-w-[140px] pr-3">Host Name</div>
-            <div className="w-52 shrink-0 pr-3 hidden md:block">Connection Address</div>
-            <div className="w-32 shrink-0 pr-3 hidden sm:block">Group</div>
-            <div className="w-32 shrink-0 pr-3 hidden lg:block">OS Distro</div>
-            <div className="w-40 shrink-0 text-right">Actions</div>
+            <div className="w-44 lg:w-56 shrink-0 pr-3">Host Name</div>
+            <div className="flex-1 min-w-[220px] pr-3 hidden md:block">Connection Address</div>
+            <div className="w-28 lg:w-32 shrink-0 pr-3 hidden sm:block">Group</div>
+            <div className="w-28 lg:w-32 shrink-0 pr-3 hidden lg:block">OS Distro</div>
+            <div className="w-36 shrink-0 text-right">Actions</div>
           </div>
 
           {filteredHosts.map((host) => {
@@ -668,16 +672,16 @@ export const HostManager: React.FC = () => {
                     )}
                   </button>
                 </div>
-                <div className="flex-1 min-w-[140px] flex items-center gap-2.5 font-semibold text-white truncate pr-3">
+                <div className="w-44 lg:w-56 shrink-0 flex items-center gap-2.5 font-semibold text-white truncate pr-3">
                   <OsDistroIcon distro={host.osDistro} size={18} />
                   <span className="truncate" title={`${host.name} (${getOsLabel(host.osDistro)})`}>
                     {host.name}
                   </span>
                 </div>
-                <div className="w-52 shrink-0 pr-3 font-mono text-slate-400 truncate hidden md:block">
+                <div className="flex-1 min-w-[220px] pr-3 font-mono text-slate-400 break-all hidden md:block">
                   <span className="text-emerald-400">{host.username}</span>@{host.hostname}:{host.port}
                 </div>
-                <div className="w-32 shrink-0 pr-3 truncate hidden sm:block">
+                <div className="w-28 lg:w-32 shrink-0 pr-3 truncate hidden sm:block">
                   {hostGroup ? (
                     <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 inline-flex items-center space-x-1 border border-slate-700/80">
                       <span
@@ -690,10 +694,10 @@ export const HostManager: React.FC = () => {
                     <span className="text-[10px] text-slate-500 font-mono">Ungrouped</span>
                   )}
                 </div>
-                <div className="w-32 shrink-0 pr-3 hidden lg:block">
+                <div className="w-28 lg:w-32 shrink-0 pr-3 hidden lg:block">
                   {renderOsBadge(host.osDistro)}
                 </div>
-                <div className="w-40 shrink-0 flex items-center justify-end space-x-2">
+                <div className="w-36 shrink-0 flex items-center justify-end space-x-2">
                   <button
                     type="button"
                     onClick={() => openTerminalTab(host)}

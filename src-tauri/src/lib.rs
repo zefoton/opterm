@@ -5,13 +5,14 @@ pub mod forward;
 pub mod sftp;
 pub mod net_tools;
 pub mod ai;
+pub mod updater;
 
 use std::sync::Arc;
 use tauri::{Manager, State};
 
 use crate::models::{
     AppSettings, AttachedPaneBuffer, DeviceIdentity, DnsRecordResult, HostConfig, HostGroup, KnownHostItem,
-    PortForwardRule, PortScanResult, SavedWorkspace, SftpItem, SnippetItem, SshKeyItem,
+    PortForwardRule, SavedWorkspace, SftpItem, SnippetItem, SshKeyItem, UpdateCheckResult,
 };
 use crate::vault::VaultManager;
 use crate::ssh::SshManager;
@@ -642,12 +643,55 @@ async fn stop_traceroute(
 }
 
 #[tauri::command]
-async fn scan_ports(
-    host: String,
-    ports: Vec<u16>,
+async fn start_speedtest(
+    session_id: String,
+    host_id: String,
     state: State<'_, AppServices>,
-) -> Result<Vec<PortScanResult>, String> {
-    Ok(state.net_tools.scan_ports(host, ports).await)
+) -> Result<(), String> {
+    state
+        .net_tools
+        .start_speedtest(session_id, host_id, state.vault.clone())
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn stop_speedtest(
+    session_id: String,
+    state: State<'_, AppServices>,
+) -> Result<(), String> {
+    state.net_tools.stop_speedtest(&session_id).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn export_encrypted_backup(
+    passphrase: String,
+    state: State<'_, AppServices>,
+) -> Result<String, String> {
+    state.vault.export_encrypted_backup(&passphrase).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn import_encrypted_backup(
+    archive_base64: String,
+    passphrase: String,
+    state: State<'_, AppServices>,
+) -> Result<usize, String> {
+    state
+        .vault
+        .import_encrypted_backup(&archive_base64, &passphrase)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn check_for_updates(feed_url: Option<String>) -> Result<UpdateCheckResult, String> {
+    crate::updater::check_for_updates(feed_url).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn decrypt_update_payload(encrypted_b64: String) -> Result<String, String> {
+    crate::updater::decrypt_update_payload(&encrypted_b64).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -793,7 +837,12 @@ pub fn run() {
             stop_ping,
             start_traceroute,
             stop_traceroute,
-            scan_ports,
+            start_speedtest,
+            stop_speedtest,
+            export_encrypted_backup,
+            import_encrypted_backup,
+            check_for_updates,
+            decrypt_update_payload,
             lookup_dns,
             fetch_ai_models,
             query_ai_agent

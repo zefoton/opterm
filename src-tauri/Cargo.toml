@@ -1,6 +1,6 @@
 [package]
 name = "opterm"
-version = "1.2.1"
+version = "1.2.2"
 description = "The Modern SSH Client for Simple Operations by Bezn Project"
 authors = ["Bezn Project <support@beznproject.com>"]
 edition = "2021"
@@ -31,6 +31,11 @@ rusqlite = { version = "0.42.0", features = ["bundled"] }
 tauri-plugin-single-instance = "2.5.5"
 portable-pty = "0.9"
 rand = "0.8"
+aes-gcm = "0.10"
+argon2 = "0.5"
+flate2 = "1.0"
+tar = "0.4"
+sha2 = "0.10"
 
 [profile.release]
 opt-level = 3

@@ -11,6 +11,7 @@ import type {
   TerminalPaneNode,
   AppView,
   SavedWorkspace,
+  UpdateCheckResult,
 } from '../types';
 import { TauriIpcService } from '../services/tauriIpc';
 import { applyUiTheme } from '../themes/uiThemes';
@@ -33,6 +34,10 @@ interface AppState {
   forwards: PortForwardRule[];
   knownHosts: KnownHostItem[];
   workspaces: SavedWorkspace[];
+  updateInfo: UpdateCheckResult | null;
+  isCheckingUpdate: boolean;
+  checkForUpdates: () => Promise<void>;
+  reloadAllVaultData: () => Promise<void>;
   settings: AppSettings;
   loading: boolean;
 
@@ -117,6 +122,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   forwards: [],
   knownHosts: [],
   workspaces: [],
+  updateInfo: null,
+  isCheckingUpdate: false,
   settings: {
     aiProvider: 'openai',
     aiApiKey: '',
@@ -216,10 +223,38 @@ export const useAppStore = create<AppState>((set, get) => ({
           hosts: state.hosts.map((h) => (h.id === hostId ? { ...h, osDistro } : h)),
         }));
       }).catch(() => {});
+
+      // Non-blocking cross-platform update check
+      get().checkForUpdates().catch(() => {});
     } catch (e) {
       console.error('Failed to load initial data from vault', e);
       set({ loading: false });
     }
+  },
+
+  checkForUpdates: async () => {
+    try {
+      set({ isCheckingUpdate: true });
+      const info = await TauriIpcService.checkForUpdates();
+      set({ updateInfo: info, isCheckingUpdate: false });
+    } catch {
+      set({ isCheckingUpdate: false });
+    }
+  },
+
+  reloadAllVaultData: async () => {
+    const [hosts, groups, keys, snippets, forwards, knownHosts, workspaces, settings] = await Promise.all([
+      TauriIpcService.getHosts(),
+      TauriIpcService.getGroups(),
+      TauriIpcService.getSshKeys(),
+      TauriIpcService.getSnippets(),
+      TauriIpcService.getPortForwards(),
+      TauriIpcService.getKnownHosts(),
+      TauriIpcService.getWorkspaces(),
+      TauriIpcService.getSettings(),
+    ]);
+    applyUiTheme(settings?.uiTheme || 'sync_terminal', settings?.theme);
+    set({ hosts, groups, keys, snippets, forwards, knownHosts, workspaces, settings });
   },
 
   saveHost: async (host) => {

@@ -355,8 +355,8 @@ impl VaultManager {
 
     pub async fn delete_group(&self, id: &str) -> Result<()> {
         let conn = self.conn.lock().await;
-        conn.execute("DELETE FROM groups WHERE id = ?", params![id])?;
         conn.execute("UPDATE hosts SET group_id = NULL, group_name = NULL WHERE group_id = ?", params![id])?;
+        conn.execute("DELETE FROM groups WHERE id = ?", params![id])?;
         Ok(())
     }
 
@@ -795,5 +795,204 @@ impl VaultManager {
         let conn = self.conn.lock().await;
         conn.execute("DELETE FROM paired_devices WHERE device_id = ?", params![device_id])?;
         Ok(())
+    }
+
+    // === Full Encrypted Backup & Restore (.tar.gz with Argon2id + AES-256-GCM) ===
+    pub async fn export_encrypted_backup(&self, passphrase: &str) -> Result<String> {
+        use aes_gcm::{aead::Aead, Aes256Gcm, KeyInit, Nonce};
+        use argon2::Argon2;
+        use base64::{engine::general_purpose::STANDARD, Engine};
+        use flate2::write::GzEncoder;
+        use flate2::Compression;
+        use rand::RngCore;
+        use std::io::Write;
+
+        if passphrase.trim().len() < 4 {
+            anyhow::bail!("Passphrase must be at least 4 characters long.");
+        }
+
+        #[derive(serde::Serialize)]
+        struct VaultBackupBundle {
+            format_version: u32,
+            exported_at: String,
+            hosts: Vec<HostConfig>,
+            groups: Vec<HostGroup>,
+            ssh_keys: Vec<SshKeyItem>,
+            snippets: Vec<SnippetItem>,
+            workspaces: Vec<SavedWorkspace>,
+            known_hosts: Vec<KnownHostItem>,
+            forwards: Vec<PortForwardRule>,
+            settings: AppSettings,
+        }
+
+        let bundle = VaultBackupBundle {
+            format_version: 1,
+            exported_at: chrono::Utc::now().to_rfc3339(),
+            hosts: self.get_hosts().await,
+            groups: self.get_groups().await,
+            ssh_keys: self.get_ssh_keys().await,
+            snippets: self.get_snippets().await,
+            workspaces: self.get_workspaces().await,
+            known_hosts: self.get_known_hosts().await,
+            forwards: self.get_port_forwards().await,
+            settings: self.get_settings().await,
+        };
+
+        let plaintext = serde_json::to_vec(&bundle)?;
+
+        let mut salt = [0u8; 16];
+        let mut nonce_bytes = [0u8; 12];
+        rand::thread_rng().fill_bytes(&mut salt);
+        rand::thread_rng().fill_bytes(&mut nonce_bytes);
+
+        let mut key_bytes = [0u8; 32];
+        Argon2::default()
+            .hash_password_into(passphrase.as_bytes(), &salt, &mut key_bytes)
+            .map_err(|e| anyhow::anyhow!("Argon2 key derivation failed: {}", e))?;
+
+        let cipher = Aes256Gcm::new_from_slice(&key_bytes)
+            .map_err(|e| anyhow::anyhow!("Cipher init failed: {}", e))?;
+        let nonce = Nonce::from_slice(&nonce_bytes);
+        let ciphertext = cipher
+            .encrypt(nonce, plaintext.as_ref())
+            .map_err(|e| anyhow::anyhow!("Encryption failed: {}", e))?;
+
+        // Payload format: "OPTBK1" (6B) || salt (16B) || nonce (12B) || ciphertext
+        let mut enc_payload = Vec::with_capacity(6 + 16 + 12 + ciphertext.len());
+        enc_payload.extend_from_slice(b"OPTBK1");
+        enc_payload.extend_from_slice(&salt);
+        enc_payload.extend_from_slice(&nonce_bytes);
+        enc_payload.extend_from_slice(&ciphertext);
+
+        // Package inside real .tar.gz archive (zero plaintext user data)
+        let mut gz_buf = Vec::new();
+        {
+            let gz_encoder = GzEncoder::new(&mut gz_buf, Compression::default());
+            let mut tar_builder = tar::Builder::new(gz_encoder);
+
+            let mut header = tar::Header::new_gnu();
+            header.set_size(enc_payload.len() as u64);
+            header.set_mode(0o600);
+            header.set_cksum();
+            tar_builder.append_data(&mut header, "opterm_vault.enc", enc_payload.as_slice())?;
+
+            let meta = serde_json::to_vec(&serde_json::json!({
+                "format": "opterm-encrypted-backup-v1",
+                "cipher": "argon2id-aes256gcm",
+                "encrypted": true
+            }))?;
+            let mut meta_header = tar::Header::new_gnu();
+            meta_header.set_size(meta.len() as u64);
+            meta_header.set_mode(0o644);
+            meta_header.set_cksum();
+            tar_builder.append_data(&mut meta_header, "manifest.json", meta.as_slice())?;
+
+            let gz_encoder = tar_builder.into_inner()?;
+            let finished = gz_encoder.finish()?;
+            finished.flush()?;
+        }
+
+        Ok(STANDARD.encode(&gz_buf))
+    }
+
+    pub async fn import_encrypted_backup(&self, archive_base64: &str, passphrase: &str) -> Result<usize> {
+        use aes_gcm::{aead::Aead, Aes256Gcm, KeyInit, Nonce};
+        use argon2::Argon2;
+        use base64::{engine::general_purpose::STANDARD, Engine};
+        use flate2::read::GzDecoder;
+        use std::io::Read;
+
+        #[derive(serde::Deserialize)]
+        struct VaultBackupBundle {
+            hosts: Vec<HostConfig>,
+            groups: Vec<HostGroup>,
+            ssh_keys: Vec<SshKeyItem>,
+            snippets: Vec<SnippetItem>,
+            workspaces: Vec<SavedWorkspace>,
+            known_hosts: Vec<KnownHostItem>,
+            forwards: Vec<PortForwardRule>,
+            settings: Option<AppSettings>,
+        }
+
+        let archive_bytes = STANDARD
+            .decode(archive_base64.trim())
+            .map_err(|e| anyhow::anyhow!("Invalid base64 archive: {}", e))?;
+
+        let gz_decoder = GzDecoder::new(archive_bytes.as_slice());
+        let mut tar_archive = tar::Archive::new(gz_decoder);
+
+        let mut enc_payload: Option<Vec<u8>> = None;
+        for entry_res in tar_archive.entries()? {
+            let mut entry = entry_res?;
+            let path = entry.path()?.to_string_lossy().to_string();
+            if path.ends_with("opterm_vault.enc") {
+                let mut buf = Vec::new();
+                entry.read_to_end(&mut buf)?;
+                enc_payload = Some(buf);
+                break;
+            }
+        }
+
+        let payload = enc_payload.ok_or_else(|| {
+            anyhow::anyhow!("Archive does not contain encrypted vault payload (opterm_vault.enc)")
+        })?;
+
+        if payload.len() < 34 || &payload[0..6] != b"OPTBK1" {
+            anyhow::bail!("Corrupted or unsupported encrypted backup format.");
+        }
+
+        let salt = &payload[6..22];
+        let nonce_bytes = &payload[22..34];
+        let ciphertext = &payload[34..];
+
+        let mut key_bytes = [0u8; 32];
+        Argon2::default()
+            .hash_password_into(passphrase.as_bytes(), salt, &mut key_bytes)
+            .map_err(|e| anyhow::anyhow!("Argon2 key derivation failed: {}", e))?;
+
+        let cipher = Aes256Gcm::new_from_slice(&key_bytes)
+            .map_err(|e| anyhow::anyhow!("Cipher init failed: {}", e))?;
+        let nonce = Nonce::from_slice(nonce_bytes);
+        let plaintext = cipher
+            .decrypt(nonce, ciphertext)
+            .map_err(|_| anyhow::anyhow!("Decryption failed: Invalid passphrase or corrupted archive."))?;
+
+        let bundle: VaultBackupBundle = serde_json::from_slice(&plaintext)?;
+
+        let mut count = 0usize;
+        for g in bundle.groups {
+            self.save_group(g).await?;
+            count += 1;
+        }
+        for k in bundle.ssh_keys {
+            self.save_ssh_key(k).await?;
+            count += 1;
+        }
+        for h in bundle.hosts {
+            self.save_host(h).await?;
+            count += 1;
+        }
+        for s in bundle.snippets {
+            self.save_snippet(s).await?;
+            count += 1;
+        }
+        for w in bundle.workspaces {
+            self.save_workspace(w).await?;
+            count += 1;
+        }
+        for kh in bundle.known_hosts {
+            self.save_known_host(kh).await?;
+            count += 1;
+        }
+        for f in bundle.forwards {
+            self.save_port_forward(f).await?;
+            count += 1;
+        }
+        if let Some(settings) = bundle.settings {
+            self.save_settings(settings).await?;
+            count += 1;
+        }
+
+        Ok(count)
     }
 }

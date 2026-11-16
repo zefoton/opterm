@@ -178,11 +178,33 @@ export interface TracerouteHopResult {
   status: string;
 }
 
-export interface PortScanResult {
-  port: number;
-  open: boolean;
+export interface SpeedtestProgressPayload {
+  sessionId: string;
+  hostId: string;
+  phase: 'latency' | 'download' | 'upload' | 'complete' | 'error';
+  progressPct: number;
+  downloadMbps: number;
+  uploadMbps: number;
   latencyMs: number;
-  service: string;
+  minLatencyMs: number;
+  maxLatencyMs: number;
+  jitterMs: number;
+  packetLossPct: number;
+  downloadSamples: number[];
+  uploadSamples: number[];
+  error?: string;
+}
+
+export interface UpdateCheckResult {
+  hasUpdate: boolean;
+  currentVersion: string;
+  latestVersion: string;
+  versionCode: number;
+  changelog: string;
+  releaseDate: string;
+  downloadUrl: string;
+  sha256?: string;
+  encryptedVerified: boolean;
 }
 
 export interface DnsRecordResult {

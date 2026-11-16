@@ -8,12 +8,14 @@ use tokio::sync::{broadcast, RwLock};
 use anyhow::Result;
 use tauri::{AppHandle, Emitter};
 
-use crate::models::{DnsRecordResult, PingPacketResult, PortScanResult, TracerouteHopResult};
+use crate::models::{DnsRecordResult, HostConfig, PingPacketResult, SpeedtestProgressPayload, TracerouteHopResult};
+use crate::vault::VaultManager;
 
 pub struct NetToolsManager {
     app_handle: AppHandle,
     active_pings: Arc<RwLock<HashMap<String, broadcast::Sender<()>>>>,
     active_traceroutes: Arc<RwLock<HashMap<String, broadcast::Sender<()>>>>,
+    active_speedtests: Arc<RwLock<HashMap<String, broadcast::Sender<()>>>>,
 }
 
 impl NetToolsManager {
@@ -22,6 +24,7 @@ impl NetToolsManager {
             app_handle,
             active_pings: Arc::new(RwLock::new(HashMap::new())),
             active_traceroutes: Arc::new(RwLock::new(HashMap::new())),
+            active_speedtests: Arc::new(RwLock::new(HashMap::new())),
         }
     }
 
@@ -258,64 +261,345 @@ impl NetToolsManager {
         Ok(())
     }
 
-    pub async fn scan_ports(&self, host: String, ports: Vec<u16>) -> Vec<PortScanResult> {
-        let mut tasks = Vec::new();
+    async fn build_speedtest_ssh_cmd(
+        vault: &Arc<VaultManager>,
+        host: &HostConfig,
+    ) -> Result<(Command, Option<std::path::PathBuf>)> {
+        #[cfg(target_os = "windows")]
+        let mut cmd = {
+            let ssh_path = if std::path::Path::new("C:\\Program Files\\Git\\usr\\bin\\ssh.exe").exists() {
+                "C:\\Program Files\\Git\\usr\\bin\\ssh.exe"
+            } else if std::path::Path::new("C:\\Windows\\System32\\OpenSSH\\ssh.exe").exists() {
+                "C:\\Windows\\System32\\OpenSSH\\ssh.exe"
+            } else {
+                "ssh"
+            };
+            let mut c = Command::new(ssh_path);
+            c.creation_flags(0x08000000);
+            c
+        };
 
-        for port in ports {
-            let h = host.clone();
-            tasks.push(tokio::spawn(async move {
-                let start = Instant::now();
-                let addr = format!("{}:{}", h, port);
-                let timeout_duration = tokio::time::Duration::from_millis(1500);
+        #[cfg(not(target_os = "windows"))]
+        let mut cmd = Command::new("ssh");
 
-                let open = match tokio::time::timeout(timeout_duration, tokio::net::TcpStream::connect(&addr)).await {
-                    Ok(Ok(_stream)) => true,
-                    _ => false,
-                };
+        cmd.arg("-p")
+            .arg(host.port.to_string())
+            .arg("-o")
+            .arg("StrictHostKeyChecking=accept-new")
+            .arg("-o")
+            .arg("ConnectTimeout=15")
+            .arg("-o")
+            .arg("Compression=no");
 
-                let latency_ms = if open {
-                    start.elapsed().as_secs_f64() * 1000.0
-                } else {
-                    0.0
-                };
+        let mut temp_key_file: Option<std::path::PathBuf> = None;
 
-                let service = match port {
-                    21 => "FTP",
-                    22 => "SSH",
-                    23 => "Telnet",
-                    25 => "SMTP",
-                    53 => "DNS",
-                    80 => "HTTP",
-                    110 => "POP3",
-                    143 => "IMAP",
-                    443 => "HTTPS",
-                    3306 => "MySQL",
-                    5432 => "PostgreSQL",
-                    6379 => "Redis",
-                    8080 => "HTTP-Alt",
-                    8443 => "HTTPS-Alt",
-                    27017 => "MongoDB",
-                    _ => "Custom",
-                }.to_string();
-
-                PortScanResult {
-                    port,
-                    open,
-                    latency_ms,
-                    service,
+        if let Some(ref key_id) = host.private_key_id {
+            if !key_id.is_empty() {
+                let keys = vault.get_ssh_keys().await;
+                if let Some(key_item) = keys.into_iter().find(|k| &k.id == key_id) {
+                    let tmp_path = std::env::temp_dir()
+                        .join(format!("opterm_st_key_{}.pem", uuid::Uuid::new_v4()));
+                    let mut key_content = key_item.private_key.clone();
+                    if !key_content.ends_with('\n') {
+                        key_content.push('\n');
+                    }
+                    if tokio::fs::write(&tmp_path, key_content.as_bytes()).await.is_ok() {
+                        #[cfg(unix)]
+                        {
+                            use std::os::unix::fs::PermissionsExt;
+                            let _ = std::fs::set_permissions(&tmp_path, std::fs::Permissions::from_mode(0o600));
+                        }
+                        let normalized_path = tmp_path.to_string_lossy().replace('\\', "/");
+                        cmd.arg("-i").arg(normalized_path);
+                        cmd.arg("-o").arg("IdentitiesOnly=yes");
+                        temp_key_file = Some(tmp_path);
+                    }
                 }
-            }));
-        }
-
-        let mut results = Vec::new();
-        for task in tasks {
-            if let Ok(res) = task.await {
-                results.push(res);
             }
         }
 
-        results.sort_by_key(|r| r.port);
-        results
+        let secret_to_feed = host
+            .password
+            .as_ref()
+            .filter(|s| !s.is_empty())
+            .or_else(|| host.passphrase.as_ref().filter(|s| !s.is_empty()));
+
+        if let Some(secret) = secret_to_feed {
+            if let Ok(exe_path) = std::env::current_exe() {
+                let exe_str = exe_path.to_string_lossy().replace('\\', "/");
+                cmd.env("SSH_ASKPASS", exe_str);
+                cmd.env("SSH_ASKPASS_REQUIRE", "force");
+                cmd.env("DISPLAY", "127.0.0.1:0.0");
+                cmd.env("OPTERM_SSH_PASS", secret);
+            }
+        } else {
+            cmd.arg("-o").arg("BatchMode=yes");
+        }
+
+        cmd.arg(format!("{}@{}", host.username, host.hostname));
+        Ok((cmd, temp_key_file))
+    }
+
+    pub async fn start_speedtest(
+        &self,
+        session_id: String,
+        host_id: String,
+        vault: Arc<VaultManager>,
+    ) -> Result<()> {
+        let host = vault
+            .get_hosts()
+            .await
+            .into_iter()
+            .find(|h| h.id == host_id)
+            .ok_or_else(|| anyhow::anyhow!("Host '{}' not found in SQLite Vault", host_id))?;
+
+        let (cancel_tx, mut cancel_rx) = broadcast::channel::<()>(1);
+        {
+            let mut lock = self.active_speedtests.write().await;
+            lock.insert(session_id.clone(), cancel_tx);
+        }
+
+        let app = self.app_handle.clone();
+        let active_speedtests = self.active_speedtests.clone();
+        let event_name = format!("speedtest-progress:{}", session_id);
+
+        tokio::spawn(async move {
+            use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+            let mut payload = SpeedtestProgressPayload {
+                session_id: session_id.clone(),
+                host_id: host.id.clone(),
+                phase: "latency".to_string(),
+                progress_pct: 5.0,
+                download_mbps: 0.0,
+                upload_mbps: 0.0,
+                latency_ms: 0.0,
+                min_latency_ms: 0.0,
+                max_latency_ms: 0.0,
+                jitter_ms: 0.0,
+                packet_loss_pct: 0.0,
+                download_samples: Vec::new(),
+                upload_samples: Vec::new(),
+                error: None,
+            };
+            let _ = app.emit(&event_name, &payload);
+
+            // Phase 1: TCP Latency & Jitter (8 probes)
+            let addr = format!("{}:{}", host.hostname, host.port);
+            let mut rtts: Vec<f64> = Vec::new();
+            let mut lost = 0usize;
+            let probe_count = 8usize;
+
+            for i in 0..probe_count {
+                if cancel_rx.try_recv().is_ok() {
+                    let mut lock = active_speedtests.write().await;
+                    lock.remove(&session_id);
+                    return;
+                }
+                let start = Instant::now();
+                match tokio::time::timeout(
+                    tokio::time::Duration::from_millis(2500),
+                    tokio::net::TcpStream::connect(&addr),
+                )
+                .await
+                {
+                    Ok(Ok(_stream)) => {
+                        let ms = start.elapsed().as_secs_f64() * 1000.0;
+                        rtts.push(ms);
+                    }
+                    _ => {
+                        lost += 1;
+                    }
+                }
+                if !rtts.is_empty() {
+                    let sum: f64 = rtts.iter().sum();
+                    payload.latency_ms = sum / rtts.len() as f64;
+                    payload.min_latency_ms = rtts.iter().cloned().fold(f64::INFINITY, f64::min);
+                    payload.max_latency_ms = rtts.iter().cloned().fold(0.0, f64::max);
+                    if rtts.len() > 1 {
+                        let diffs: f64 = rtts.windows(2).map(|w| (w[1] - w[0]).abs()).sum();
+                        payload.jitter_ms = diffs / (rtts.len() - 1) as f64;
+                    }
+                }
+                payload.packet_loss_pct = (lost as f64 / (i + 1) as f64) * 100.0;
+                payload.progress_pct = 5.0 + ((i + 1) as f64 / probe_count as f64) * 20.0;
+                let _ = app.emit(&event_name, &payload);
+                tokio::time::sleep(tokio::time::Duration::from_millis(80)).await;
+            }
+
+            if rtts.is_empty() {
+                payload.phase = "error".to_string();
+                payload.error = Some(format!("Unable to reach {}:{} (100% packet loss)", host.hostname, host.port));
+                let _ = app.emit(&event_name, &payload);
+                let mut lock = active_speedtests.write().await;
+                lock.remove(&session_id);
+                return;
+            }
+
+            // Phase 2: Download Speed via SSH Stream (4 MiB payload)
+            payload.phase = "download".to_string();
+            payload.progress_pct = 25.0;
+            let _ = app.emit(&event_name, &payload);
+
+            match Self::build_speedtest_ssh_cmd(&vault, &host).await {
+                Ok((mut cmd, temp_key)) => {
+                    cmd.arg("dd if=/dev/zero bs=65536 count=64 2>/dev/null || head -c 4194304 /dev/zero");
+                    cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).stdin(Stdio::null());
+
+                    if let Ok(mut child) = cmd.spawn() {
+                        if let Some(mut stdout) = child.stdout.take() {
+                            let mut buf = vec![0u8; 32768];
+                            let dl_start = Instant::now();
+                            let mut window_start = Instant::now();
+                            let mut window_bytes = 0usize;
+                            let mut total_bytes = 0usize;
+
+                            loop {
+                                if cancel_rx.try_recv().is_ok() {
+                                    let _ = child.kill().await;
+                                    if let Some(p) = temp_key { let _ = tokio::fs::remove_file(p).await; }
+                                    let mut lock = active_speedtests.write().await;
+                                    lock.remove(&session_id);
+                                    return;
+                                }
+                                match tokio::time::timeout(
+                                    tokio::time::Duration::from_secs(15),
+                                    stdout.read(&mut buf),
+                                )
+                                .await
+                                {
+                                    Ok(Ok(0)) => break,
+                                    Ok(Ok(n)) => {
+                                        total_bytes += n;
+                                        window_bytes += n;
+                                        let elapsed_w = window_start.elapsed().as_secs_f64();
+                                        if elapsed_w >= 0.12 {
+                                            let mbps = (window_bytes as f64 * 8.0) / (elapsed_w * 1_000_000.0);
+                                            payload.download_samples.push(mbps);
+                                            let total_elapsed = dl_start.elapsed().as_secs_f64().max(0.001);
+                                            payload.download_mbps = (total_bytes as f64 * 8.0) / (total_elapsed * 1_000_000.0);
+                                            payload.progress_pct = 25.0 + ((total_bytes as f64 / 4_194_304.0).min(1.0) * 35.0);
+                                            let _ = app.emit(&event_name, &payload);
+                                            window_start = Instant::now();
+                                            window_bytes = 0;
+                                        }
+                                    }
+                                    _ => break,
+                                }
+                            }
+                            let total_elapsed = dl_start.elapsed().as_secs_f64().max(0.001);
+                            if total_bytes > 0 {
+                                payload.download_mbps = (total_bytes as f64 * 8.0) / (total_elapsed * 1_000_000.0);
+                                if payload.download_samples.is_empty() {
+                                    payload.download_samples.push(payload.download_mbps);
+                                }
+                            }
+                        }
+                        let _ = child.wait().await;
+                    }
+                    if let Some(p) = temp_key { let _ = tokio::fs::remove_file(p).await; }
+                }
+                Err(e) => {
+                    payload.phase = "error".to_string();
+                    payload.error = Some(format!("SSH download channel failed: {}", e));
+                    let _ = app.emit(&event_name, &payload);
+                    let mut lock = active_speedtests.write().await;
+                    lock.remove(&session_id);
+                    return;
+                }
+            }
+
+            // Phase 3: Upload Speed via SSH Stream (4 MiB payload)
+            payload.phase = "upload".to_string();
+            payload.progress_pct = 62.0;
+            let _ = app.emit(&event_name, &payload);
+
+            match Self::build_speedtest_ssh_cmd(&vault, &host).await {
+                Ok((mut cmd, temp_key)) => {
+                    cmd.arg("cat > /dev/null");
+                    cmd.stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped());
+
+                    if let Ok(mut child) = cmd.spawn() {
+                        if let Some(mut stdin) = child.stdin.take() {
+                            let chunk = vec![0x55u8; 32768];
+                            let total_target = 4_194_304usize;
+                            let mut total_sent = 0usize;
+                            let mut window_bytes = 0usize;
+                            let ul_start = Instant::now();
+                            let mut window_start = Instant::now();
+
+                            while total_sent < total_target {
+                                if cancel_rx.try_recv().is_ok() {
+                                    let _ = child.kill().await;
+                                    if let Some(p) = temp_key { let _ = tokio::fs::remove_file(p).await; }
+                                    let mut lock = active_speedtests.write().await;
+                                    lock.remove(&session_id);
+                                    return;
+                                }
+                                match tokio::time::timeout(
+                                    tokio::time::Duration::from_secs(15),
+                                    stdin.write_all(&chunk),
+                                )
+                                .await
+                                {
+                                    Ok(Ok(())) => {
+                                        total_sent += chunk.len();
+                                        window_bytes += chunk.len();
+                                        let elapsed_w = window_start.elapsed().as_secs_f64();
+                                        if elapsed_w >= 0.12 {
+                                            let mbps = (window_bytes as f64 * 8.0) / (elapsed_w * 1_000_000.0);
+                                            payload.upload_samples.push(mbps);
+                                            let total_elapsed = ul_start.elapsed().as_secs_f64().max(0.001);
+                                            payload.upload_mbps = (total_sent as f64 * 8.0) / (total_elapsed * 1_000_000.0);
+                                            payload.progress_pct = 62.0 + ((total_sent as f64 / total_target as f64).min(1.0) * 36.0);
+                                            let _ = app.emit(&event_name, &payload);
+                                            window_start = Instant::now();
+                                            window_bytes = 0;
+                                        }
+                                    }
+                                    _ => break,
+                                }
+                            }
+                            let _ = stdin.shutdown().await;
+                            let _ = child.wait().await;
+                            let total_elapsed = ul_start.elapsed().as_secs_f64().max(0.001);
+                            if total_sent > 0 {
+                                payload.upload_mbps = (total_sent as f64 * 8.0) / (total_elapsed * 1_000_000.0);
+                                if payload.upload_samples.is_empty() {
+                                    payload.upload_samples.push(payload.upload_mbps);
+                                }
+                            }
+                        }
+                    }
+                    if let Some(p) = temp_key { let _ = tokio::fs::remove_file(p).await; }
+                }
+                Err(e) => {
+                    payload.phase = "error".to_string();
+                    payload.error = Some(format!("SSH upload channel failed: {}", e));
+                    let _ = app.emit(&event_name, &payload);
+                    let mut lock = active_speedtests.write().await;
+                    lock.remove(&session_id);
+                    return;
+                }
+            }
+
+            payload.phase = "complete".to_string();
+            payload.progress_pct = 100.0;
+            let _ = app.emit(&event_name, &payload);
+
+            let mut lock = active_speedtests.write().await;
+            lock.remove(&session_id);
+        });
+
+        Ok(())
+    }
+
+    pub async fn stop_speedtest(&self, session_id: &str) -> Result<()> {
+        let mut lock = self.active_speedtests.write().await;
+        if let Some(tx) = lock.remove(session_id) {
+            let _ = tx.send(());
+        }
+        Ok(())
     }
 
     pub async fn lookup_dns(&self, host: String, record_types: Vec<String>) -> Vec<DnsRecordResult> {

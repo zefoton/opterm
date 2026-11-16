@@ -19,11 +19,19 @@ android {
     namespace = "com.beznproject.opterm"
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
-        applicationId = "com.beznproject.opterm"
+        applicationId = "com.beznproject.opterm.mobile"
         minSdk = 24
         targetSdk = 37
-        versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
-        versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
+        versionCode = tauriProperties.getProperty("tauri.android.versionCode", "122").toInt()
+        versionName = tauriProperties.getProperty("tauri.android.versionName", "1.2.2")
+    }
+    signingConfigs {
+        create("release") {
+            storeFile = file("opterm-release.keystore")
+            storePassword = System.getenv("OPTERM_KEYSTORE_PASS") ?: "OpTermBezn2026!"
+            keyAlias = System.getenv("OPTERM_KEY_ALIAS") ?: "opterm-release"
+            keyPassword = System.getenv("OPTERM_KEY_PASS") ?: "OpTermBezn2026!"
+        }
     }
     buildTypes {
         getByName("debug") {
@@ -39,6 +47,7 @@ android {
             }
         }
         getByName("release") {
+            signingConfig = signingConfigs.getByName("release")
             optimization {
                enable = true
             }

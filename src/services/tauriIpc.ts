@@ -11,7 +11,8 @@ import {
   SftpItem,
   PingPacketResult,
   TracerouteHopResult,
-  PortScanResult,
+  SpeedtestProgressPayload,
+  UpdateCheckResult,
   DnsRecordResult,
   SavedWorkspace,
   SftpProgressPayload,
@@ -1004,19 +1005,71 @@ export const TauriIpcService = {
     return () => window.removeEventListener(`net-traceroute-hop-${sessionId}`, handler);
   },
 
-  async scanPorts(host: string, ports: number[]): Promise<PortScanResult[]> {
+  async startSpeedtest(sessionId: string, hostId: string): Promise<void> {
     if (isTauriEnv()) {
       const { invoke } = await import('@tauri-apps/api/core');
-      return invoke<PortScanResult[]>('scan_ports', { host, ports });
+      return invoke<void>('start_speedtest', { sessionId, hostId });
     }
+    throw new Error('Server speedtest requires the native OpTerm runtime.');
+  },
 
-    // Web mock port scan
-    return ports.map((port) => ({
-      port,
-      open: port === 22 || port === 80 || port === 443 || port === 5432,
-      latencyMs: Math.round((10 + Math.random() * 20) * 10) / 10,
-      service: port === 22 ? 'SSH' : port === 80 ? 'HTTP' : port === 443 ? 'HTTPS' : port === 5432 ? 'PostgreSQL' : 'Custom',
-    }));
+  async stopSpeedtest(sessionId: string): Promise<void> {
+    if (isTauriEnv()) {
+      const { invoke } = await import('@tauri-apps/api/core');
+      return invoke<void>('stop_speedtest', { sessionId });
+    }
+  },
+
+  async listenSpeedtestProgress(
+    sessionId: string,
+    callback: (payload: SpeedtestProgressPayload) => void
+  ): Promise<() => void> {
+    if (isTauriEnv()) {
+      const { listen } = await import('@tauri-apps/api/event');
+      return listen<SpeedtestProgressPayload>(`speedtest-progress:${sessionId}`, (e) =>
+        callback(e.payload)
+      );
+    }
+    return () => {};
+  },
+
+  async exportEncryptedBackup(passphrase: string): Promise<string> {
+    if (isTauriEnv()) {
+      const { invoke } = await import('@tauri-apps/api/core');
+      return invoke<string>('export_encrypted_backup', { passphrase });
+    }
+    throw new Error('Encrypted backup export requires the native OpTerm runtime.');
+  },
+
+  async importEncryptedBackup(archiveBase64: string, passphrase: string): Promise<number> {
+    if (isTauriEnv()) {
+      const { invoke } = await import('@tauri-apps/api/core');
+      return invoke<number>('import_encrypted_backup', { archiveBase64, passphrase });
+    }
+    throw new Error('Encrypted backup restore requires the native OpTerm runtime.');
+  },
+
+  async checkForUpdates(feedUrl?: string): Promise<UpdateCheckResult> {
+    if (isTauriEnv()) {
+      const { invoke } = await import('@tauri-apps/api/core');
+      return invoke<UpdateCheckResult>('check_for_updates', { feedUrl: feedUrl || null });
+    }
+    const url = feedUrl || 'https://opterm.beznproject.com/version.json';
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    const currentVersion = '1.2.2';
+    return {
+      hasUpdate: data.version !== currentVersion && data.version > currentVersion,
+      currentVersion,
+      latestVersion: data.version || currentVersion,
+      versionCode: data.versionCode || 122,
+      changelog: data.changelog || '',
+      releaseDate: data.releaseDate || '',
+      downloadUrl: data.downloads?.windows || 'https://opterm.beznproject.com/#download',
+      sha256: data.sha256?.windows,
+      encryptedVerified: false,
+    };
   },
 
   async lookupDns(host: string, recordTypes: string[]): Promise<DnsRecordResult[]> {

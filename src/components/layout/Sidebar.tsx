@@ -8,7 +8,7 @@ import {
   ArrowRightLeft,
   ShieldCheck,
   Activity,
-  Radio,
+  MonitorSmartphone,
 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { AppView } from '../../types';
@@ -29,7 +29,7 @@ export const Sidebar: React.FC = () => {
       { id: 'forwards', label: 'Port Forwarding', icon: ArrowRightLeft },
       { id: 'net_tools', label: 'Network Tools', icon: Activity },
       { id: 'known_hosts', label: 'Known Hosts', icon: ShieldCheck },
-      { id: 'devices', label: 'Device Sync & LAN', icon: Radio },
+      { id: 'devices', label: 'Device', icon: MonitorSmartphone },
     ];
 
   return (

@@ -8,24 +8,59 @@ import {
   Globe,
   Server,
   Radio,
-  CheckCircle2,
-  XCircle,
-  RefreshCw,
+  Gauge,
+  ArrowDown,
+  ArrowUp,
+  Clock,
 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { TauriIpcService } from '../../services/tauriIpc';
 import { ServerSelectDropdown } from '../common/ServerSelectDropdown';
+import { OsDistroIcon } from '../common/OsDistroIcon';
 import {
   PingPacketResult,
   TracerouteHopResult,
-  PortScanResult,
+  SpeedtestProgressPayload,
   DnsRecordResult,
 } from '../../types';
+
+const SpeedSparkline: React.FC<{
+  samples: number[];
+  strokeColor: string;
+  fillId: string;
+  gradientTop: string;
+}> = ({ samples, strokeColor, fillId, gradientTop }) => {
+  const width = 320;
+  const height = 96;
+  const data = samples.length >= 2 ? samples : samples.length === 1 ? [samples[0], samples[0]] : [0, 0];
+  const maxVal = Math.max(...data, 1);
+  const points = data.map((val, idx) => {
+    const x = (idx / (data.length - 1)) * width;
+    const y = height - 8 - (val / maxVal) * (height - 20);
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  });
+  const linePath = `M ${points.join(' L ')}`;
+  const areaPath = `${linePath} L ${width},${height} L 0,${height} Z`;
+
+  return (
+    <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-24 overflow-visible" preserveAspectRatio="none">
+      <defs>
+        <linearGradient id={fillId} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={gradientTop} stopOpacity="0.45" />
+          <stop offset="100%" stopColor={gradientTop} stopOpacity="0.02" />
+        </linearGradient>
+      </defs>
+      <line x1="0" y1={height * 0.25} x2={width} y2={height * 0.25} stroke="rgba(148,163,184,0.12)" strokeDasharray="3 3" />
+      <path d={areaPath} fill={`url(#${fillId})`} />
+      <path d={linePath} fill="none" stroke={strokeColor} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+};
 
 export const NetworkToolsView: React.FC = () => {
   const { hosts } = useAppStore();
 
-  const [activeTab, setActiveTab] = useState<'ping' | 'traceroute' | 'portscan' | 'dns'>('ping');
+  const [activeTab, setActiveTab] = useState<'ping' | 'traceroute' | 'speedtest' | 'dns'>('ping');
 
   // Common target host input
   const [targetHost, setTargetHost] = useState(hosts[0]?.hostname || '1.1.1.1');
@@ -41,11 +76,13 @@ export const NetworkToolsView: React.FC = () => {
   const [tracerouteHops, setTracerouteHops] = useState<TracerouteHopResult[]>([]);
   const currentTraceSessionRef = useRef<string | null>(null);
 
-  // 3. Port Scan State
-  const [portPreset, setPortPreset] = useState<'common' | 'web' | 'database' | 'custom'>('common');
-  const [customPorts, setCustomPorts] = useState('22, 80, 443, 3306, 5432, 6379, 8080');
-  const [isScanning, setIsScanning] = useState(false);
-  const [scanResults, setScanResults] = useState<PortScanResult[]>([]);
+  // 3. Server Speedtest State
+  const [speedtestHostId, setSpeedtestHostId] = useState<string>(hosts[0]?.id || '');
+  const [isSpeedtesting, setIsSpeedtesting] = useState(false);
+  const [speedtestData, setSpeedtestData] = useState<SpeedtestProgressPayload | null>(null);
+  const [speedtestTime, setSpeedtestTime] = useState<string | null>(null);
+  const currentSpeedtestSessionRef = useRef<string | null>(null);
+  const speedtestUnlistenRef = useRef<(() => void) | null>(null);
 
   // 4. DNS State
   const [dnsRecordType, setDnsRecordType] = useState('A');
@@ -60,6 +97,12 @@ export const NetworkToolsView: React.FC = () => {
       }
       if (currentTraceSessionRef.current) {
         TauriIpcService.stopTraceroute(currentTraceSessionRef.current);
+      }
+      if (currentSpeedtestSessionRef.current) {
+        TauriIpcService.stopSpeedtest(currentSpeedtestSessionRef.current);
+      }
+      if (speedtestUnlistenRef.current) {
+        speedtestUnlistenRef.current();
       }
     };
   }, []);
@@ -127,34 +170,68 @@ export const NetworkToolsView: React.FC = () => {
     setIsTracing(false);
   };
 
-  // --- Port Scan Handlers ---
-  const handleStartPortScan = async () => {
-    if (!targetHost.trim() || isScanning) return;
-    setIsScanning(true);
-    setScanResults([]);
+  // --- Server Speedtest Handlers ---
+  const selectedSpeedtestHost = hosts.find((h) => h.id === speedtestHostId) || hosts[0] || null;
 
-    let portsToScan: number[] = [];
-    if (portPreset === 'common') {
-      portsToScan = [21, 22, 23, 25, 53, 80, 110, 143, 443, 3306, 5432, 6379, 8080, 27017];
-    } else if (portPreset === 'web') {
-      portsToScan = [80, 443, 8080, 8443, 3000, 5000];
-    } else if (portPreset === 'database') {
-      portsToScan = [3306, 5432, 6379, 27017, 1433, 9200];
-    } else {
-      portsToScan = customPorts
-        .split(',')
-        .map((p) => Number(p.trim()))
-        .filter((p) => !isNaN(p) && p > 0 && p <= 65535);
+  const handleStartSpeedtest = async () => {
+    const target = selectedSpeedtestHost;
+    if (!target || isSpeedtesting) return;
+
+    const sessionId = `speedtest-${Date.now()}`;
+    currentSpeedtestSessionRef.current = sessionId;
+    setIsSpeedtesting(true);
+    setSpeedtestTime(null);
+    setSpeedtestData({
+      sessionId,
+      hostId: target.id,
+      phase: 'latency',
+      progressPct: 2,
+      downloadMbps: 0,
+      uploadMbps: 0,
+      latencyMs: 0,
+      minLatencyMs: 0,
+      maxLatencyMs: 0,
+      jitterMs: 0,
+      packetLossPct: 0,
+      downloadSamples: [],
+      uploadSamples: [],
+    });
+
+    if (speedtestUnlistenRef.current) {
+      speedtestUnlistenRef.current();
     }
+
+    const unlisten = await TauriIpcService.listenSpeedtestProgress(sessionId, (payload) => {
+      setSpeedtestData(payload);
+      if (payload.phase === 'complete' || payload.phase === 'error') {
+        setIsSpeedtesting(false);
+        setSpeedtestTime(new Date().toLocaleTimeString());
+        currentSpeedtestSessionRef.current = null;
+      }
+    });
+    speedtestUnlistenRef.current = unlisten;
 
     try {
-      const results = await TauriIpcService.scanPorts(targetHost.trim(), portsToScan);
-      setScanResults(results);
-    } catch (e) {
-      console.error('Port scan failed', e);
-    } finally {
-      setIsScanning(false);
+      await TauriIpcService.startSpeedtest(sessionId, target.id);
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : String(e);
+      setSpeedtestData((prev) =>
+        prev ? { ...prev, phase: 'error', error: msg } : null
+      );
+      setIsSpeedtesting(false);
     }
+  };
+
+  const handleStopSpeedtest = async () => {
+    if (currentSpeedtestSessionRef.current) {
+      await TauriIpcService.stopSpeedtest(currentSpeedtestSessionRef.current);
+      currentSpeedtestSessionRef.current = null;
+    }
+    if (speedtestUnlistenRef.current) {
+      speedtestUnlistenRef.current();
+      speedtestUnlistenRef.current = null;
+    }
+    setIsSpeedtesting(false);
   };
 
   // --- DNS Lookup Handlers ---
@@ -227,58 +304,60 @@ export const NetworkToolsView: React.FC = () => {
       </div>
 
       {/* Tabs */}
-      <div className="flex border-b border-slate-800 bg-slate-950/60 pt-3">
-        <button
-          type="button"
-          onClick={() => setActiveTab('ping')}
-          className={`flex items-center space-x-2 px-4 py-2 text-xs font-medium border-b-2 transition-all ${
-            activeTab === 'ping'
-              ? 'border-emerald-500 text-emerald-400'
-              : 'border-transparent text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          <Radio className="w-3.5 h-3.5" />
-          <span>Ping Utility</span>
-        </button>
+      <div className="pt-4 pb-1">
+        <div className="inline-flex flex-wrap items-center gap-1 bg-slate-900/90 border border-slate-800 p-1 rounded-xl">
+          <button
+            type="button"
+            onClick={() => setActiveTab('ping')}
+            className={`flex items-center space-x-2 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer ${
+              activeTab === 'ping'
+                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shadow-sm'
+                : 'text-slate-400 hover:text-slate-200 border border-transparent'
+            }`}
+          >
+            <Radio className="w-3.5 h-3.5" />
+            <span>Ping Utility</span>
+          </button>
 
-        <button
-          type="button"
-          onClick={() => setActiveTab('traceroute')}
-          className={`flex items-center space-x-2 px-4 py-2 text-xs font-medium border-b-2 transition-all ${
-            activeTab === 'traceroute'
-              ? 'border-emerald-500 text-emerald-400'
-              : 'border-transparent text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          <Network className="w-3.5 h-3.5" />
-          <span>Traceroute</span>
-        </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('traceroute')}
+            className={`flex items-center space-x-2 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer ${
+              activeTab === 'traceroute'
+                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shadow-sm'
+                : 'text-slate-400 hover:text-slate-200 border border-transparent'
+            }`}
+          >
+            <Network className="w-3.5 h-3.5" />
+            <span>Traceroute</span>
+          </button>
 
-        <button
-          type="button"
-          onClick={() => setActiveTab('portscan')}
-          className={`flex items-center space-x-2 px-4 py-2 text-xs font-medium border-b-2 transition-all ${
-            activeTab === 'portscan'
-              ? 'border-emerald-500 text-emerald-400'
-              : 'border-transparent text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          <Server className="w-3.5 h-3.5" />
-          <span>TCP Port Scanner</span>
-        </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('speedtest')}
+            className={`flex items-center space-x-2 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer ${
+              activeTab === 'speedtest'
+                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shadow-sm'
+                : 'text-slate-400 hover:text-slate-200 border border-transparent'
+            }`}
+          >
+            <Gauge className="w-3.5 h-3.5" />
+            <span>Server Speedtest</span>
+          </button>
 
-        <button
-          type="button"
-          onClick={() => setActiveTab('dns')}
-          className={`flex items-center space-x-2 px-4 py-2 text-xs font-medium border-b-2 transition-all ${
-            activeTab === 'dns'
-              ? 'border-emerald-500 text-emerald-400'
-              : 'border-transparent text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          <Globe className="w-3.5 h-3.5" />
-          <span>DNS Lookup</span>
-        </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('dns')}
+            className={`flex items-center space-x-2 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer ${
+              activeTab === 'dns'
+                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shadow-sm'
+                : 'text-slate-400 hover:text-slate-200 border border-transparent'
+            }`}
+          >
+            <Globe className="w-3.5 h-3.5" />
+            <span>DNS Lookup</span>
+          </button>
+        </div>
       </div>
 
       {/* Main Content Area */}
@@ -469,94 +548,237 @@ export const NetworkToolsView: React.FC = () => {
           </div>
         )}
 
-        {/* 3. PORT SCANNER TAB */}
-        {activeTab === 'portscan' && (
+        {/* 3. SERVER SPEEDTEST TAB */}
+        {activeTab === 'speedtest' && (
           <div className="space-y-4 h-full flex flex-col">
-            <div className="p-3 bg-slate-900 rounded-xl border border-slate-800 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center space-x-2">
-                  <span className="text-xs font-medium text-slate-300">Preset:</span>
-                  {(['common', 'web', 'database', 'custom'] as const).map((p) => (
-                    <button
-                      key={p}
-                      type="button"
-                      onClick={() => setPortPreset(p)}
-                      className={`px-3 py-1 rounded text-xs font-medium capitalize transition-colors ${
-                        portPreset === p
-                          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/50'
-                          : 'bg-slate-950 text-slate-400 hover:text-white'
-                      }`}
-                    >
-                      {p} Ports
-                    </button>
-                  ))}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={handleStartPortScan}
-                  disabled={isScanning}
-                  className="px-4 py-1.5 bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 font-semibold rounded-lg text-xs flex items-center space-x-1.5 transition-all shadow-sm"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${isScanning ? 'animate-spin' : ''}`} />
-                  <span>{isScanning ? 'Scanning...' : 'Scan Ports'}</span>
-                </button>
+            {/* Target Server Selector & Run Controls */}
+            <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 bg-slate-900 rounded-xl border border-slate-800">
+              <div className="flex items-center space-x-3">
+                <span className="text-xs font-medium text-slate-300">Target Server:</span>
+                {hosts.length > 0 ? (
+                  <ServerSelectDropdown
+                    hosts={hosts}
+                    selectedHostId={selectedSpeedtestHost?.id}
+                    onSelectHost={(h) => setSpeedtestHostId(h.id)}
+                    placeholder="Select Registered Server"
+                  />
+                ) : (
+                  <span className="text-xs text-amber-400">
+                    No registered servers found in Vault. Add a host first.
+                  </span>
+                )}
               </div>
 
-              {portPreset === 'custom' && (
-                <input
-                  type="text"
-                  value={customPorts}
-                  onChange={(e) => setCustomPorts(e.target.value)}
-                  placeholder="Comma-separated ports: 22, 80, 443, 8080..."
-                  className="w-full bg-slate-950 border border-slate-700 rounded-md px-3 py-1.5 text-xs text-white font-mono focus:outline-none focus:border-emerald-500"
-                />
-              )}
+              <div className="flex items-center space-x-3">
+                {speedtestData && (
+                  <span className="text-[11px] font-mono text-slate-400 capitalize">
+                    Phase: <span className="text-emerald-400 font-semibold">{speedtestData.phase}</span> ({Math.round(speedtestData.progressPct)}%)
+                  </span>
+                )}
+                {!isSpeedtesting ? (
+                  <button
+                    type="button"
+                    onClick={handleStartSpeedtest}
+                    disabled={!selectedSpeedtestHost}
+                    className="px-4 py-1.5 bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 font-semibold rounded-lg text-xs flex items-center space-x-1.5 transition-all shadow-sm cursor-pointer"
+                  >
+                    <Play className="w-3.5 h-3.5 fill-current" />
+                    <span>Start Speedtest</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleStopSpeedtest}
+                    className="px-4 py-1.5 bg-rose-500 hover:bg-rose-400 text-white font-semibold rounded-lg text-xs flex items-center space-x-1.5 transition-all cursor-pointer"
+                  >
+                    <Square className="w-3.5 h-3.5 fill-current" />
+                    <span>Stop Test</span>
+                  </button>
+                )}
+              </div>
             </div>
 
-            {/* Results Grid */}
-            <div className="flex-1 border border-slate-800 rounded-xl overflow-hidden bg-slate-900/60">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-950/80 border-b border-slate-800 text-slate-400 sticky top-0">
-                  <tr>
-                    <th className="px-4 py-2 font-medium w-24">Port</th>
-                    <th className="px-4 py-2 font-medium w-36">Common Service</th>
-                    <th className="px-4 py-2 font-medium w-28">Status</th>
-                    <th className="px-4 py-2 font-medium">Latency</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-800/50 font-mono">
-                  {scanResults.map((r) => (
-                    <tr key={r.port} className="hover:bg-slate-800/30">
-                      <td className="px-4 py-2 text-white font-bold">{r.port}</td>
-                      <td className="px-4 py-2 text-slate-300 font-sans">{r.service}</td>
-                      <td className="px-4 py-2">
-                        {r.open ? (
-                          <span className="flex items-center space-x-1.5 text-emerald-400 font-sans font-semibold">
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                            <span>OPEN</span>
-                          </span>
-                        ) : (
-                          <span className="flex items-center space-x-1.5 text-slate-500 font-sans">
-                            <XCircle className="w-3.5 h-3.5" />
-                            <span>CLOSED</span>
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-4 py-2 text-slate-400">
-                        {r.open ? `${r.latencyMs} ms` : '-'}
-                      </td>
-                    </tr>
-                  ))}
-                  {scanResults.length === 0 && (
-                    <tr>
-                      <td colSpan={4} className="px-4 py-8 text-center text-slate-500 font-sans">
-                        Select a port preset and click 'Scan Ports' to test connectivity.
-                      </td>
-                    </tr>
+            {/* Real-Time Progress Bar */}
+            {speedtestData && (
+              <div className="w-full h-1.5 bg-slate-900 rounded-full overflow-hidden border border-slate-800">
+                <div
+                  className={`h-full transition-all duration-200 ${
+                    speedtestData.phase === 'error'
+                      ? 'bg-rose-500'
+                      : speedtestData.phase === 'complete'
+                      ? 'bg-emerald-500'
+                      : 'bg-gradient-to-r from-amber-500 via-emerald-400 to-violet-500'
+                  }`}
+                  style={{ width: `${Math.min(100, Math.max(2, speedtestData.progressPct))}%` }}
+                />
+              </div>
+            )}
+
+            {speedtestData?.error && (
+              <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300 font-mono">
+                {speedtestData.error}
+              </div>
+            )}
+
+            {/* Minimalist Speedtest Dashboard (Reference Layout) */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 flex-1 min-h-0">
+              {/* Left 8 Columns: Download, Upload, Latency/Jitter/Loss */}
+              <div className="lg:col-span-8 bg-slate-900/80 border border-slate-800 rounded-xl p-5 flex flex-col justify-between space-y-5">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-semibold text-white">SSH Tunnel Throughput</h3>
+                  {speedtestTime && (
+                    <span className="text-[11px] text-slate-400 flex items-center space-x-1 font-mono">
+                      <Clock className="w-3 h-3" />
+                      <span>Measured at {speedtestTime}</span>
+                    </span>
                   )}
-                </tbody>
-              </table>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
+                  {/* Download Card */}
+                  <div className="md:col-span-4 space-y-2">
+                    <div className="flex items-center space-x-1.5 text-xs text-slate-400">
+                      <ArrowDown className="w-3.5 h-3.5 text-amber-400" />
+                      <span>Download</span>
+                    </div>
+                    <div className="flex items-baseline space-x-1.5">
+                      <span className="text-3xl font-bold text-white font-mono tracking-tight">
+                        {speedtestData ? speedtestData.downloadMbps.toFixed(2) : '0.00'}
+                      </span>
+                      <span className="text-xs text-slate-400 font-medium">Mbps</span>
+                    </div>
+                    <SpeedSparkline
+                      samples={speedtestData?.downloadSamples || []}
+                      strokeColor="#f59e0b"
+                      fillId="dlGrad"
+                      gradientTop="#f59e0b"
+                    />
+                  </div>
+
+                  {/* Upload Card */}
+                  <div className="md:col-span-4 space-y-2">
+                    <div className="flex items-center space-x-1.5 text-xs text-slate-400">
+                      <ArrowUp className="w-3.5 h-3.5 text-violet-400" />
+                      <span>Upload</span>
+                    </div>
+                    <div className="flex items-baseline space-x-1.5">
+                      <span className="text-3xl font-bold text-white font-mono tracking-tight">
+                        {speedtestData ? speedtestData.uploadMbps.toFixed(2) : '0.00'}
+                      </span>
+                      <span className="text-xs text-slate-400 font-medium">Mbps</span>
+                    </div>
+                    <SpeedSparkline
+                      samples={speedtestData?.uploadSamples || []}
+                      strokeColor="#a78bfa"
+                      fillId="ulGrad"
+                      gradientTop="#a78bfa"
+                    />
+                  </div>
+
+                  {/* Latency, Jitter, Packet Loss Column */}
+                  <div className="md:col-span-4 space-y-4 md:pl-4 md:border-l border-slate-800/80">
+                    <div>
+                      <div className="text-xs text-slate-400">Latency</div>
+                      <div className="flex items-baseline space-x-1 mt-0.5">
+                        <span className="text-2xl font-bold text-white font-mono">
+                          {speedtestData ? speedtestData.latencyMs.toFixed(1) : '0.0'}
+                        </span>
+                        <span className="text-xs text-slate-400">ms</span>
+                      </div>
+                      <div className="text-[11px] font-mono text-slate-500 mt-0.5 flex items-center space-x-2">
+                        <span>↓ {speedtestData && speedtestData.minLatencyMs > 0 ? `${speedtestData.minLatencyMs.toFixed(1)} ms` : '-'}</span>
+                        <span>↑ {speedtestData && speedtestData.maxLatencyMs > 0 ? `${speedtestData.maxLatencyMs.toFixed(1)} ms` : '-'}</span>
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="text-xs text-slate-400">Jitter</div>
+                      <div className="flex items-baseline space-x-1 mt-0.5">
+                        <span className="text-2xl font-bold text-white font-mono">
+                          {speedtestData ? speedtestData.jitterMs.toFixed(1) : '0.0'}
+                        </span>
+                        <span className="text-xs text-slate-400">ms</span>
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="text-xs text-slate-400">Packet Loss</div>
+                      <div className="text-xl font-bold text-white font-mono mt-0.5">
+                        {speedtestData ? `${speedtestData.packetLossPct.toFixed(0)}%` : '-'}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Right 4 Columns: Target Server Info */}
+              <div className="lg:col-span-4 bg-slate-900/80 border border-slate-800 rounded-xl p-5 flex flex-col justify-between space-y-4">
+                <div className="space-y-3">
+                  <h3 className="text-sm font-semibold text-white flex items-center space-x-2">
+                    <Server className="w-4 h-4 text-emerald-400" />
+                    <span>Target Server</span>
+                  </h3>
+
+                  {selectedSpeedtestHost ? (
+                    <div className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 space-y-3">
+                      <div className="flex items-center space-x-3">
+                        <OsDistroIcon distro={selectedSpeedtestHost.osDistro} size={28} />
+                        <div className="min-w-0">
+                          <div className="text-sm font-bold text-white truncate">
+                            {selectedSpeedtestHost.name}
+                          </div>
+                          <div className="text-xs font-mono text-emerald-400 truncate">
+                            {selectedSpeedtestHost.username}@{selectedSpeedtestHost.hostname}:{selectedSpeedtestHost.port}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="pt-2 border-t border-slate-800/80 space-y-2 text-xs">
+                        <div className="flex justify-between">
+                          <span className="text-slate-500">Transport</span>
+                          <span className="text-slate-200 font-mono">SSH-2.0 Direct Stream</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-slate-500">Auth Method</span>
+                          <span className="text-slate-200 font-mono capitalize">{selectedSpeedtestHost.authType}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-slate-500">Payload Size</span>
+                          <span className="text-slate-200 font-mono">4 MiB Down / 4 MiB Up</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-slate-500">Status</span>
+                          <span className={`font-semibold ${
+                            speedtestData?.phase === 'complete'
+                              ? 'text-emerald-400'
+                              : speedtestData?.phase === 'error'
+                              ? 'text-rose-400'
+                              : isSpeedtesting
+                              ? 'text-amber-400'
+                              : 'text-slate-400'
+                          }`}>
+                            {isSpeedtesting
+                              ? 'Testing Active...'
+                              : speedtestData?.phase === 'complete'
+                              ? 'Completed'
+                              : speedtestData?.phase === 'error'
+                              ? 'Error'
+                              : 'Ready'}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="p-6 rounded-xl bg-slate-950/60 border border-dashed border-slate-800 text-center text-xs text-slate-500">
+                      Select a registered server above to benchmark real-time SSH throughput.
+                    </div>
+                  )}
+                </div>
+
+                <p className="text-[11px] text-slate-500 leading-relaxed">
+                  Measures live TCP connect latency, jitter, and raw SSH channel throughput directly between this OpTerm client and the selected server.
+                </p>
+              </div>
             </div>
           </div>
         )}

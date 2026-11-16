@@ -193,6 +193,30 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
           }
           return false;
         }
+        // Ctrl + Shift + C: Copy selected text to system clipboard
+        if (e.shiftKey && (e.key === 'C' || e.key === 'c' || e.code === 'KeyC')) {
+          if (e.type === 'keydown') {
+            const selection = term.getSelection();
+            if (selection) {
+              navigator.clipboard.writeText(selection).catch(() => {});
+            }
+          }
+          return false;
+        }
+        // Ctrl + Shift + V: Paste from system clipboard directly to active terminal
+        if (e.shiftKey && (e.key === 'V' || e.key === 'v' || e.code === 'KeyV')) {
+          if (e.type === 'keydown') {
+            navigator.clipboard
+              .readText()
+              .then((text) => {
+                if (text) {
+                  term.paste(text);
+                }
+              })
+              .catch(() => {});
+          }
+          return false;
+        }
         // Copy selection
         if ((e.key === 'c' || e.key === 'C') && term.hasSelection()) {
           return true;
@@ -358,18 +382,25 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
     };
 
     const dataDisposable = term.onData((data) => {
+      // Prevent xterm.js terminal query responses (DA1/DA2/CPR) from leaking as R1;2c on split
+      const cleaned = data
+        .replace(/\x1b\[\?[0-9;]*c/g, '')
+        .replace(/\x1b\[>[0-9;]*c/g, '')
+        .replace(/\x1b\[[0-9]+;[0-9]+R/g, '');
+      if (!cleaned) return;
+
       const state = useAppStore.getState();
       if (state.broadcastInput) {
         const activeTab = state.tabs.find((t) => t.id === state.activeTabId);
         if (activeTab) {
           const allPanes = collectLeafPaneIds(activeTab.rootNode);
           allPanes.forEach((pid) => {
-            TauriIpcService.writePty(pid, data);
+            TauriIpcService.writePty(pid, cleaned);
           });
           return;
         }
       }
-      TauriIpcService.writePty(paneId, data);
+      TauriIpcService.writePty(paneId, cleaned);
     });
 
     const resizeObserver = new ResizeObserver(() => {
