@@ -1,5 +1,5 @@
 # OpTerm Technical & Architectural Manual
-### Version 1.2.0 &bull; Created & Engineered by Bezn Project
+### Version 1.2.1 &bull; Created & Engineered by Bezn Project
 
 ---
 

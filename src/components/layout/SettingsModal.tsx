@@ -176,9 +176,6 @@ export const SettingsModal: React.FC = () => {
               className="w-5 h-5 object-contain drop-shadow-[0_0_8px_rgba(16,185,129,0.5)]"
             />
             <h2 className="text-sm font-semibold text-white tracking-wide">OpTerm Preferences</h2>
-            <span className="text-[10px] text-emerald-400 font-mono px-1.5 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/20">
-              by Bezn Project
-            </span>
           </div>
 
           <button

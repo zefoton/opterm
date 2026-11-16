@@ -9,7 +9,6 @@ import {
   X,
   Wifi,
   RotateCcw,
-  Trash2,
   AlertCircle,
   Eye,
   EyeOff,
@@ -293,10 +292,14 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
           );
           setLastError(match ? match[0].trim() : 'Authentication failed or connection refused');
           setStatusText('disconnected');
-        } else if (!data.includes('[Session disconnected]') && data.trim().length > 0) {
-          setStatusText('connected');
-          setDismissedError(false);
+        } else if (isLocalHost) {
+          // Local shell connects immediately
+          if (!data.includes('[Session disconnected]') && data.trim().length > 0) {
+            setStatusText('connected');
+            setDismissedError(false);
+          }
         }
+        // For remote SSH, statusText stays 'connecting' until Rust backend emits 'connected' via pty-status event once real prompt is reached!
 
         term.write(data);
 
@@ -423,11 +426,6 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
     paneId,
   ]);
 
-  const handleClearTerminal = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    termRef.current?.clear();
-  };
-
   const handleReconnect = async (e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
     setDismissedError(false);
@@ -528,15 +526,6 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
 
         {/* Pane Controls */}
         <div className="flex items-center space-x-1">
-          <button
-            type="button"
-            onClick={handleClearTerminal}
-            className="p-1 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
-            title="Clear Terminal Buffer"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-          </button>
-
           <button
             type="button"
             onClick={(e) => handleReconnect(e)}
