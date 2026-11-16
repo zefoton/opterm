@@ -281,31 +281,37 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
 
       unlistenData = await TauriIpcService.listenPtyOutput(paneId, (data: string) => {
         if (isDisposed) return;
-        if (!data.includes('[Session disconnected]') && !data.includes('[OpTerm Error]')) {
+
+        const isSshError =
+          /Permission denied|Authentication failed|Connection refused|Connection timed out|Host key verification failed|Could not resolve hostname|Operation timed out|Too many authentication failures|kex_exchange_identification|ssh: connect to host|Load key|\[OpTerm Error\]/i.test(
+            data
+          );
+
+        if (isSshError) {
+          const match = data.match(
+            /(?:Permission denied|Authentication failed|Connection refused|Connection timed out|Host key verification failed|Could not resolve hostname|Operation timed out|Too many authentication failures|kex_exchange_identification|ssh: connect to host|Load key|Failed to spawn)[^\r\n]*/i
+          );
+          setLastError(match ? match[0].trim() : 'Authentication failed or connection refused');
+          setStatusText('disconnected');
+        } else if (!data.includes('[Session disconnected]') && data.trim().length > 0) {
           setStatusText('connected');
           setDismissedError(false);
         }
+
         term.write(data);
 
-        // Capture authentication or connection failure patterns
-        if (
-          data.includes('Permission denied') ||
-          data.includes('Authentication failed') ||
-          data.includes('Connection refused') ||
-          data.includes('Host key verification failed') ||
-          data.includes('[OpTerm Error]')
-        ) {
-          const match = data.match(/(?:Permission denied|Authentication failed|Connection refused|Host key verification failed|Failed to spawn)[^\r\n]*/i);
-          setLastError(match ? match[0] : 'Authentication failed or connection refused');
-        }
-
         const lines = data.split(/\r?\n/);
+        const cleanLines: string[] = [];
         for (const l of lines) {
-          const clean = l.trim();
+          const clean = l.replace(/\x1b\[[0-9;]*[a-zA-Z]/g, '').trim();
           if (clean) {
+            cleanLines.push(clean);
             ringLines.push(clean);
             if (ringLines.length > 100) ringLines.shift();
           }
+        }
+        if (cleanLines.length > 0) {
+          setConnLogs((prev) => [...prev.slice(-30), ...cleanLines]);
         }
         updatePaneBuffer(paneId, hostName, [...ringLines]);
       });
@@ -320,7 +326,11 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
           settings.defaultTmuxSession
         );
         if (!isDisposed) {
-          setStatusText(ok ? 'connected' : 'disconnected');
+          if (!ok) {
+            setStatusText('disconnected');
+          } else if (isLocalHost) {
+            setStatusText('connected');
+          }
           if (ok) {
             requestAnimationFrame(() => {
               syncDimensions(true);
@@ -664,41 +674,63 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
           </div>
         )}
 
-        {/* In-Terminal Disconnected / Inline Credential Retry Card */}
+        {/* In-Terminal Disconnected / Inline Credential Retry Card (Same Seamless Container) */}
         {statusText === 'disconnected' && !isLocalHost && host && !dismissedError && (
-          <div className="absolute inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 z-20 overflow-y-auto animate-in fade-in zoom-in-95 duration-150">
+          <div className="absolute inset-0 bg-[#0B0F1A] flex items-center justify-center p-6 z-20 overflow-y-auto animate-in fade-in duration-150">
             <form
               onSubmit={handleRetryAndSave}
-              className="w-full max-w-md bg-slate-900 border border-slate-700/80 rounded-2xl p-5 shadow-2xl space-y-4 text-left"
+              className="w-full max-w-md bg-slate-900/90 border border-slate-800 rounded-2xl p-5 shadow-2xl space-y-4 text-left"
             >
               <div className="flex items-start justify-between pb-3 border-b border-slate-800">
-                <div className="flex items-center space-x-2.5">
-                  <div className="w-8 h-8 rounded-xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-rose-400 shrink-0">
-                    <AlertCircle className="w-4 h-4" />
+                <div className="flex items-center space-x-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-slate-950 border border-rose-500/40 flex items-center justify-center shrink-0 relative">
+                    <OsDistroIcon distro={host.osDistro || 'linux'} size={24} />
+                    <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-rose-500 flex items-center justify-center text-white">
+                      <AlertCircle className="w-2.5 h-2.5" />
+                    </span>
                   </div>
-                  <div>
-                    <h3 className="text-sm font-semibold text-white">
-                      Connection Failed &bull; Inline Retry
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-bold text-white truncate">
+                      {hostName} &bull; Connection Failed
                     </h3>
-                    <p className="text-[11px] font-mono text-slate-400">
-                      {host.username}@{host.hostname}:{host.port}
+                    <p className="text-[11px] font-mono text-slate-400 truncate">
+                      SSH {host.hostname}:{host.port}
                     </p>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setDismissedError(true)}
-                  className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
-                  title="Dismiss & View Terminal Buffer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+                <div className="flex items-center space-x-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setShowLogs((v) => !v)}
+                    className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-medium rounded-lg border border-slate-700/60 transition-colors cursor-pointer"
+                  >
+                    {showLogs ? 'Hide logs' : 'Show logs'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDismissedError(true)}
+                    className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+                    title="Dismiss & View Terminal Buffer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
 
               {/* Error Message Box */}
-              <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs font-mono">
-                {lastError || 'Authentication failed (Wrong Password / Private Key) or connection refused.'}
+              <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/25 text-rose-300 text-xs font-mono break-words">
+                {lastError || 'Authentication failed (Wrong Password / SSH Key) or connection refused.'}
               </div>
+
+              {showLogs && (
+                <div className="bg-slate-950 border border-slate-800 rounded-xl p-3 max-h-32 overflow-y-auto font-mono text-[11px] text-slate-300 space-y-1 select-text">
+                  {connLogs.map((line, idx) => (
+                    <div key={idx} className="break-all">
+                      {line}
+                    </div>
+                  ))}
+                </div>
+              )}
 
               {/* Credentials Fields */}
               <div className="space-y-3">

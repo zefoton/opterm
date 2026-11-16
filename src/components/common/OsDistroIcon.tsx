@@ -2,20 +2,20 @@ import React from 'react';
 import { LayoutGrid, Monitor } from 'lucide-react';
 import { DistroType } from '../../types';
 
-import ubuntuSvg from '../../assets/os/ubuntu.svg';
-import debianSvg from '../../assets/os/debian.svg';
-import fedoraSvg from '../../assets/os/fedora.svg';
-import centosSvg from '../../assets/os/centos.svg';
-import rhelSvg from '../../assets/os/rhel.svg';
-import archSvg from '../../assets/os/arch.svg';
 import alpineSvg from '../../assets/os/alpine.svg';
-import kaliSvg from '../../assets/os/kali.svg';
 import amazonSvg from '../../assets/os/amazon.svg';
-import windowsSvg from '../../assets/os/windows.svg';
-import macosSvg from '../../assets/os/macos.svg';
-import linuxSvg from '../../assets/os/linux.svg';
 
-// High-resolution official icons from assets/distro_icons
+// High-resolution official icons from assets/distro_icons (extracted from newest assets)
+import ubuntuPng from '../../assets/distro_icons/ubuntu.png';
+import debianPng from '../../assets/distro_icons/debian.png';
+import fedoraPng from '../../assets/distro_icons/fedora.png';
+import centosPng from '../../assets/distro_icons/centos.png';
+import rhelPng from '../../assets/distro_icons/rhel.png';
+import archPng from '../../assets/distro_icons/arch.png';
+import kaliPng from '../../assets/distro_icons/kali.png';
+import windows11Png from '../../assets/distro_icons/windows11.png';
+import macosPng from '../../assets/distro_icons/macos.png';
+import linuxPng from '../../assets/distro_icons/linux.png';
 import susePng from '../../assets/distro_icons/suse.png';
 import freebsdPng from '../../assets/distro_icons/freebsd.png';
 import oraclePng from '../../assets/distro_icons/oracle.png';
@@ -88,12 +88,12 @@ export const getOsLabel = (distro?: string): string => {
 
 export const getOsIconSrc = (distro?: string): string => {
   const d = (distro || 'linux').toLowerCase();
-  if (d.includes('ubuntu')) return ubuntuSvg;
-  if (d.includes('debian')) return debianSvg;
-  if (d.includes('fedora')) return fedoraSvg;
-  if (d.includes('centos')) return centosSvg;
-  if (d.includes('rhel') || d.includes('redhat') || d.includes('rocky') || d.includes('alma')) return rhelSvg;
-  if (d.includes('arch')) return archSvg;
+  if (d.includes('ubuntu')) return ubuntuPng;
+  if (d.includes('debian')) return debianPng;
+  if (d.includes('fedora')) return fedoraPng;
+  if (d.includes('centos')) return centosPng;
+  if (d.includes('rhel') || d.includes('redhat') || d.includes('rocky') || d.includes('alma')) return rhelPng;
+  if (d.includes('arch')) return archPng;
   if (d.includes('alpine')) return alpineSvg;
   if (d.includes('suse') || d.includes('opensuse')) return susePng;
   if (d.includes('freebsd') || d.includes('bsd')) return freebsdPng;
@@ -105,11 +105,11 @@ export const getOsIconSrc = (distro?: string): string => {
   if (d.includes('aws') || d.includes('ec2')) return awsPng;
   if (d.includes('digitalocean') || d.includes('do')) return digitaloceanPng;
   if (d.includes('gcp') || d.includes('google')) return gcpPng;
-  if (d.includes('kali')) return kaliSvg;
+  if (d.includes('kali')) return kaliPng;
   if (d.includes('amazon') || d.includes('amzn')) return amazonSvg;
-  if (d.includes('windows') || d.includes('win')) return windowsSvg;
-  if (d.includes('macos') || d.includes('darwin') || d.includes('apple')) return macosSvg;
-  return linuxSvg;
+  if (d.includes('windows') || d.includes('win')) return windows11Png;
+  if (d.includes('macos') || d.includes('darwin') || d.includes('apple')) return macosPng;
+  return linuxPng;
 };
 
 interface OsDistroIconProps {

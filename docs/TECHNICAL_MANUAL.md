@@ -1,5 +1,5 @@
 # OpTerm Technical & Architectural Manual
-### Version 1.1.0 &bull; Created & Engineered by Bezn Project
+### Version 1.2.0 &bull; Created & Engineered by Bezn Project
 
 ---
 
@@ -124,7 +124,7 @@ npm.cmd run build
 ```powershell
 npx.cmd tauri build --bundles nsis
 ```
-- **Output Setup Installer**: `src-tauri/target/release/bundle/nsis/OpTerm_1.1.0_x64-setup.exe`
+- **Output Setup Installer**: `src-tauri/target/release/bundle/nsis/OpTerm_1.2.0_x64-setup.exe`
 - **Output Standalone Binary**: `src-tauri/target/release/opterm.exe`
 
 ---

@@ -9,6 +9,11 @@ import {
   Activity,
   X,
   AlertCircle,
+  Edit2,
+  Laptop,
+  Server,
+  Globe,
+  Shield,
 } from 'lucide-react';
 import type { PortForwardRule } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
@@ -17,7 +22,8 @@ import { ServerSelectDropdown } from '../common/ServerSelectDropdown';
 export const PortForwardManager: React.FC = () => {
   const { forwards, hosts, saveForward, toggleForward, deleteForward } = useAppStore();
 
-  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [editingRule, setEditingRule] = useState<PortForwardRule | null>(null);
   const [formName, setFormName] = useState('');
   const [formHostId, setFormHostId] = useState(hosts[0]?.id || '');
   const [formType, setFormType] = useState<'local' | 'remote' | 'dynamic'>('local');
@@ -36,6 +42,28 @@ export const PortForwardManager: React.FC = () => {
     Number(formLocalPort) > 65535 ||
     (formType !== 'dynamic' && (Number(formRemotePort) < 1 || Number(formRemotePort) > 65535));
 
+  const handleOpenAdd = () => {
+    setEditingRule(null);
+    setFormName('');
+    setFormHostId(hosts[0]?.id || '');
+    setFormType('local');
+    setFormLocalPort('8080');
+    setFormRemoteHost('127.0.0.1');
+    setFormRemotePort('80');
+    setIsSidebarOpen(true);
+  };
+
+  const handleStartEdit = (rule: PortForwardRule) => {
+    setEditingRule(rule);
+    setFormName(rule.name);
+    setFormHostId(rule.hostId);
+    setFormType(rule.forwardType);
+    setFormLocalPort(String(rule.localPort));
+    setFormRemoteHost(rule.remoteHost === 'SOCKS5' ? '127.0.0.1' : rule.remoteHost);
+    setFormRemotePort(rule.remotePort > 0 ? String(rule.remotePort) : '80');
+    setIsSidebarOpen(true);
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isPortInvalid) return;
@@ -45,24 +73,25 @@ export const PortForwardManager: React.FC = () => {
         ? `SOCKS5 Proxy :${formLocalPort}`
         : `Tunnel ${formLocalPort} -> ${formRemotePort}`;
 
-    const newRule: PortForwardRule = {
-      id: `fwd-${Date.now()}`,
-      name: formName || defaultName,
+    const rulePayload: PortForwardRule = {
+      id: editingRule ? editingRule.id : `fwd-${Date.now()}`,
+      name: formName.trim() || defaultName,
       hostId: formHostId || hosts[0]?.id || '',
       forwardType: formType,
       localPort: Number(formLocalPort),
       remoteHost: formType === 'dynamic' ? 'SOCKS5' : formRemoteHost,
       remotePort: formType === 'dynamic' ? 0 : Number(formRemotePort),
-      active: false,
-      status: 'stopped',
-      bytesTransferred: 0,
+      active: editingRule ? editingRule.active : false,
+      status: editingRule ? editingRule.status : 'stopped',
+      bytesTransferred: editingRule ? editingRule.bytesTransferred : 0,
     };
 
-    await saveForward(newRule);
+    await saveForward(rulePayload);
+    setEditingRule(null);
     setFormName('');
     setFormLocalPort('8080');
     setFormRemotePort('80');
-    setIsModalOpen(false);
+    setIsSidebarOpen(false);
   };
 
   const handleToggle = async (rule: PortForwardRule) => {
@@ -86,12 +115,14 @@ export const PortForwardManager: React.FC = () => {
   };
 
   return (
-    <div className="h-full w-full flex flex-col p-6 bg-slate-950 overflow-y-auto select-none">
+    <div className="flex-1 flex h-full w-full bg-slate-950 overflow-hidden select-none">
+      {/* Main Port Forwarding List */}
+      <div className="flex-1 flex flex-col h-full p-6 overflow-y-auto">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-800">
         <div>
           <h1 className="text-xl font-bold text-white flex items-center space-x-2">
             <Network className="text-emerald-400" size={22} />
-            <span>Port Forwarding & SSH Tunnels</span>
+            <span>Port Forwarding &amp; SSH Tunnels</span>
           </h1>
           <p className="text-xs text-slate-400 mt-1">
             Local (<span className="font-mono text-emerald-400">-L</span>), Remote (<span className="font-mono text-emerald-400">-R</span>), and Dynamic SOCKS5 (<span className="font-mono text-emerald-400">-D</span>) SSH tunnels.
@@ -99,11 +130,9 @@ export const PortForwardManager: React.FC = () => {
         </div>
 
         <button
-          onClick={() => {
-            setFormHostId(hosts[0]?.id || '');
-            setIsModalOpen(true);
-          }}
-          className="flex items-center space-x-2 px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-semibold shadow-md transition-all self-start md:self-auto"
+          type="button"
+          onClick={handleOpenAdd}
+          className="flex items-center space-x-2 px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-semibold shadow-md transition-all self-start md:self-auto cursor-pointer"
         >
           <Plus size={15} />
           <span>Add Forward Rule</span>
@@ -212,8 +241,17 @@ export const PortForwardManager: React.FC = () => {
 
                   <button
                     type="button"
+                    onClick={() => handleStartEdit(rule)}
+                    className="p-1.5 text-slate-400 hover:text-emerald-400 transition-colors rounded-lg hover:bg-slate-800 cursor-pointer"
+                    title="Edit Rule"
+                  >
+                    <Edit2 size={14} />
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={() => deleteForward(rule.id)}
-                    className="p-1.5 text-slate-500 hover:text-rose-400 transition-colors rounded-lg hover:bg-slate-800"
+                    className="p-1.5 text-slate-500 hover:text-rose-400 transition-colors rounded-lg hover:bg-slate-800 cursor-pointer"
                     title="Delete Rule"
                   >
                     <Trash2 size={14} />
@@ -223,25 +261,116 @@ export const PortForwardManager: React.FC = () => {
             );
           })
         )}
+        </div>
       </div>
 
-      {/* Add Modal */}
-      {isModalOpen && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <form
-            onSubmit={handleSave}
-            className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4 shadow-2xl"
-          >
-            <div className="flex items-center justify-between pb-2 border-b border-slate-800">
-              <h3 className="text-sm font-semibold text-white">Create Port Forward Rule</h3>
+      {/* Right-Hand Rounded Sidebar for Add & Edit Rule */}
+      {isSidebarOpen && (
+        <div className="p-1 pl-0 h-full shrink-0 flex">
+          <div className="w-96 bg-slate-900 border border-slate-800 rounded-[12px] flex flex-col h-full z-20 shrink-0 shadow-md text-slate-200 overflow-hidden animate-in slide-in-from-right-4 duration-150">
+            <div className="border-b border-slate-800 px-4 py-3 flex items-center justify-between bg-slate-950/80 shrink-0">
+              <div className="flex items-center space-x-2">
+                <Network className="w-4 h-4 text-emerald-400" />
+                <span className="text-xs font-bold text-white tracking-wide uppercase">
+                  {editingRule ? 'Edit Forward Rule' : 'New Forward Rule'}
+                </span>
+              </div>
               <button
                 type="button"
-                onClick={() => setIsModalOpen(false)}
-                className="p-1 text-slate-400 hover:text-slate-200"
+                onClick={() => {
+                  setIsSidebarOpen(false);
+                  setEditingRule(null);
+                }}
+                className="p-1 text-slate-400 hover:text-slate-200 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+                title="Close Sidebar"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
+
+            <form onSubmit={handleSave} className="flex-1 flex flex-col overflow-y-auto p-4 space-y-4">
+              {/* Functional Tunnel Illustration Card */}
+              <div className="p-3.5 rounded-xl bg-slate-950/90 border border-slate-800 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400">
+                    {formType === 'local'
+                      ? 'Local Tunnel (-L)'
+                      : formType === 'remote'
+                      ? 'Remote Tunnel (-R)'
+                      : 'Dynamic SOCKS5 (-D)'}
+                  </span>
+                  <span className="text-[10px] font-mono text-slate-500 flex items-center space-x-1">
+                    <Shield className="w-3 h-3 text-emerald-500" />
+                    <span>SSH Encrypted</span>
+                  </span>
+                </div>
+
+                {/* Visual Diagram */}
+                <div className="flex items-center justify-between gap-1.5 py-2 px-1">
+                  {/* Left Node */}
+                  <div className="flex flex-col items-center text-center min-w-[68px]">
+                    <div className="w-9 h-9 rounded-xl bg-slate-900 border border-slate-700 flex items-center justify-center text-sky-400">
+                      {formType === 'remote' ? <Server className="w-4 h-4" /> : <Laptop className="w-4 h-4" />}
+                    </div>
+                    <span className="text-[10px] font-semibold text-slate-200 mt-1">
+                      {formType === 'remote' ? 'SSH Server' : 'Your PC'}
+                    </span>
+                    <span className="text-[9px] font-mono text-emerald-400">
+                      :{formLocalPort || '8080'}
+                    </span>
+                  </div>
+
+                  {/* Connector 1 */}
+                  <div className="flex-1 flex flex-col items-center">
+                    <div className="w-full h-[2px] bg-gradient-to-r from-sky-500/60 to-emerald-500/60 relative flex items-center justify-center">
+                      <ArrowRight className="w-3 h-3 text-emerald-400 bg-slate-950 rounded-full" />
+                    </div>
+                    <span className="text-[8px] font-mono text-slate-500 mt-1">SSH</span>
+                  </div>
+
+                  {/* Middle Node */}
+                  <div className="flex flex-col items-center text-center min-w-[68px]">
+                    <div className="w-9 h-9 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+                      {formType === 'remote' ? <Laptop className="w-4 h-4" /> : <Server className="w-4 h-4" />}
+                    </div>
+                    <span className="text-[10px] font-semibold text-slate-200 mt-1 truncate max-w-[70px]">
+                      {formType === 'remote'
+                        ? 'Your PC'
+                        : hosts.find((h) => h.id === formHostId)?.name || 'SSH Host'}
+                    </span>
+                    <span className="text-[9px] font-mono text-slate-400">Relay</span>
+                  </div>
+
+                  {/* Connector 2 */}
+                  <div className="flex-1 flex flex-col items-center">
+                    <div className="w-full h-[2px] bg-gradient-to-r from-emerald-500/60 to-amber-500/60 relative flex items-center justify-center">
+                      <ArrowRight className="w-3 h-3 text-amber-400 bg-slate-950 rounded-full" />
+                    </div>
+                    <span className="text-[8px] font-mono text-slate-500 mt-1">TCP</span>
+                  </div>
+
+                  {/* Right Node */}
+                  <div className="flex flex-col items-center text-center min-w-[68px]">
+                    <div className="w-9 h-9 rounded-xl bg-slate-900 border border-slate-700 flex items-center justify-center text-amber-400">
+                      <Globe className="w-4 h-4" />
+                    </div>
+                    <span className="text-[10px] font-semibold text-slate-200 mt-1 truncate max-w-[70px]">
+                      {formType === 'dynamic' ? 'Any Host' : formRemoteHost || 'Target'}
+                    </span>
+                    <span className="text-[9px] font-mono text-amber-400">
+                      {formType === 'dynamic' ? 'SOCKS5' : `:${formRemotePort || '80'}`}
+                    </span>
+                  </div>
+                </div>
+
+                <p className="text-[10px] text-slate-400 leading-relaxed border-t border-slate-800/80 pt-2">
+                  {formType === 'local'
+                    ? `Forwards local port :${formLocalPort || '8080'} on your PC through the SSH server to ${formRemoteHost || '127.0.0.1'}:${formRemotePort || '80'}.`
+                    : formType === 'remote'
+                    ? `Exposes your local service (${formRemoteHost || '127.0.0.1'}:${formRemotePort || '80'}) on remote port :${formLocalPort || '8080'} of the SSH server.`
+                    : `Creates an encrypted SOCKS5 proxy at 127.0.0.1:${formLocalPort || '8080'} to route browser & app traffic through the SSH server.`}
+                </p>
+              </div>
 
             <div>
               <label className="text-xs font-medium text-slate-300 block mb-1">Rule Name</label>
@@ -382,24 +511,28 @@ export const PortForwardManager: React.FC = () => {
               </div>
             )}
 
-            <div className="flex items-center justify-end space-x-2 pt-2 border-t border-slate-800">
+            <div className="flex items-center justify-end space-x-2 pt-3 border-t border-slate-800 mt-auto">
               <button
                 type="button"
-                onClick={() => setIsModalOpen(false)}
-                className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs transition-colors"
+                onClick={() => {
+                  setIsSidebarOpen(false);
+                  setEditingRule(null);
+                }}
+                className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-medium transition-colors cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={isPortInvalid}
-                className="px-3.5 py-1.5 bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 font-semibold rounded-xl text-xs transition-colors shadow-sm"
+                className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 font-semibold rounded-xl text-xs transition-colors shadow-sm cursor-pointer"
               >
-                Save Rule
+                {editingRule ? 'Update Rule' : 'Save Rule'}
               </button>
             </div>
           </form>
         </div>
+      </div>
       )}
     </div>
   );

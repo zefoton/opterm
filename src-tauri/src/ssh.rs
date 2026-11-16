@@ -312,7 +312,11 @@ impl SshManager {
             );
         }
 
-        let _ = self.app_handle.emit(&format!("pty-status-{}", pane_id), "connected");
+        if is_local {
+            let _ = self.app_handle.emit(&format!("pty-status-{}", pane_id), "connected");
+        } else {
+            let _ = self.app_handle.emit(&format!("pty-status-{}", pane_id), "connecting");
+        }
 
         // Spawn async task to detect OS / Distro if remote host and update SQLite silently in background
         if !is_local {
@@ -345,6 +349,7 @@ impl SshManager {
         std::thread::spawn(move || {
             let mut buf = [0u8; 8192];
             let mut pending_utf8: Vec<u8> = Vec::with_capacity(8);
+            let mut has_confirmed_connected = is_local;
 
             loop {
                 match reader.read(&mut buf) {
@@ -423,7 +428,24 @@ impl SshManager {
                         }
 
                         let _ = app_handle_out.emit(&format!("pty-output-{}", pane_id_out), &text);
-                        let _ = app_handle_out.emit(&format!("pty-status-{}", pane_id_out), "connected");
+                        if !has_confirmed_connected {
+                            let lower = text.to_lowercase();
+                            let is_ssh_err = lower.contains("permission denied")
+                                || lower.contains("authentication failed")
+                                || lower.contains("connection refused")
+                                || lower.contains("connection timed out")
+                                || lower.contains("host key verification failed")
+                                || lower.contains("could not resolve hostname")
+                                || lower.contains("operation timed out")
+                                || lower.contains("too many authentication failures")
+                                || lower.contains("kex_exchange_identification")
+                                || lower.contains("ssh: connect to host")
+                                || lower.contains("load key");
+                            if !is_ssh_err && !text.trim().is_empty() {
+                                has_confirmed_connected = true;
+                                let _ = app_handle_out.emit(&format!("pty-status-{}", pane_id_out), "connected");
+                            }
+                        }
                     }
                     Err(_) => break,
                 }
