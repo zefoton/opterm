@@ -5,6 +5,7 @@ export interface DocSection {
   code?: { lang: string; content: string; caption?: string };
   table?: { headers: string[]; rows: string[][] };
   callout?: { type: 'info' | 'tip' | 'warning'; title: string; text: string };
+  diagram?: 'architecture' | 'encryption' | 'speedtest' | 'port-forwarding';
 }
 
 export interface DocPage {
@@ -39,6 +40,7 @@ export const DOC_PAGES: DocPage[] = [
       },
       {
         heading: 'Core Architecture',
+        diagram: 'architecture',
         bullets: [
           'Frontend: React 18, TypeScript, Tailwind CSS, Allotment split panes, and xterm.js with WebGL GPU rendering.',
           'Backend: Rust + Tokio asynchronous runtime, portable-pty / native ConPTY, rusqlite local vault, and pure-Rust cryptography.',
@@ -256,6 +258,7 @@ export const DOC_PAGES: DocPage[] = [
     sections: [
       {
         heading: 'Supported Tunnel Modes',
+        diagram: 'port-forwarding',
         table: {
           headers: ['Mode', 'Flag', 'Use Case'],
           rows: [
@@ -275,6 +278,7 @@ export const DOC_PAGES: DocPage[] = [
     sections: [
       {
         heading: 'Available Utilities',
+        diagram: 'speedtest',
         bullets: [
           'Ping Utility: Real-time ICMP echo with continuous mode, min/avg/max RTT, and packet loss percentage.',
           'Traceroute: Live hop-by-hop route path mapping with latency per hop.',
@@ -307,6 +311,7 @@ export const DOC_PAGES: DocPage[] = [
     sections: [
       {
         heading: 'How Encryption Works',
+        diagram: 'encryption',
         paragraphs: [
           'Open Preferences > Backup to export your complete vault (hosts, groups, SSH keys, snippets, workspaces, known hosts, port forwards, and settings) into a single .tar.gz file.',
           'All vault data is serialized and encrypted using Argon2id key derivation + AES-256-GCM before being packaged as opterm_vault.enc inside the .tar.gz archive. Even if extracted manually outside OpTerm, the payload remains unreadable ciphertext.'

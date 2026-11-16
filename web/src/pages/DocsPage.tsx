@@ -12,6 +12,12 @@ import {
   Check,
 } from 'lucide-react';
 import { DOC_CATEGORIES, DOC_PAGES } from '../data/docsData';
+import {
+  ArchitectureIllustration,
+  EncryptionIllustration,
+  SpeedtestIllustration,
+  PortForwardIllustration,
+} from '../components/Illustrations';
 
 interface DocsPageProps {
   slug: string;
@@ -116,6 +122,11 @@ export const DocsPage: React.FC<DocsPageProps> = ({ slug, navigate }) => {
                     {sec.heading}
                   </h2>
                 )}
+
+                {sec.diagram === 'architecture' && <ArchitectureIllustration />}
+                {sec.diagram === 'encryption' && <EncryptionIllustration />}
+                {sec.diagram === 'speedtest' && <SpeedtestIllustration />}
+                {sec.diagram === 'port-forwarding' && <PortForwardIllustration />}
 
                 {sec.paragraphs?.map((p, pIdx) => (
                   <p key={pIdx} className="text-sm text-slate-300 leading-relaxed">
