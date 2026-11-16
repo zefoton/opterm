@@ -2,6 +2,7 @@
 name = "opterm"
 version = "1.1.0"
 description = "The Modern SSH Client for Simple Operations by Bezn Project"
+authors = ["Bezn Project <support@beznproject.com>"]
 edition = "2021"
 
 [lib]
@@ -27,4 +28,13 @@ regex = "1.10"
 base64 = "0.22"
 parking_lot = "0.12"
 rusqlite = { version = "0.42.0", features = ["bundled"] }
+tauri-plugin-single-instance = "2.5.5"
+portable-pty = "0.9"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
 

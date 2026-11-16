@@ -35,7 +35,7 @@ export const Sidebar: React.FC = () => {
       style={{
         backgroundColor: 'var(--bg-app)',
       }}
-      className="w-11 min-w-[44px] flex flex-col items-center py-2.5 select-none shrink-0 z-20"
+      className="w-11 min-w-[44px] hidden md:flex flex-col items-center py-2.5 select-none shrink-0 z-20"
     >
       <nav className="flex flex-col items-center space-y-1.5 w-full px-1.5">
         {navItems.map((item) => {

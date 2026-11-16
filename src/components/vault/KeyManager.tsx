@@ -26,6 +26,10 @@ export const KeyManager: React.FC = () => {
   const [uploadStatus, setUploadStatus] = useState<string | null>(null);
 
   const [editingKey, setEditingKey] = useState<SshKeyItem | null>(null);
+  const [showManualModal, setShowManualModal] = useState(false);
+  const [manualName, setManualName] = useState('');
+  const [manualPrivateKey, setManualPrivateKey] = useState('');
+  const [manualPublicKey, setManualPublicKey] = useState('');
   const [editName, setEditName] = useState('');
   const [editPublicKey, setEditPublicKey] = useState('');
   const [editPrivateKey, setEditPrivateKey] = useState('');
@@ -40,6 +44,34 @@ export const KeyManager: React.FC = () => {
     } catch {
       // Fallback
     }
+  };
+
+  const handleManualAddSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!manualName.trim() || !manualPrivateKey.trim()) return;
+
+    const isEd =
+      manualPrivateKey.includes('ED25519') ||
+      manualPrivateKey.includes('ssh-ed25519') ||
+      manualName.toLowerCase().includes('ed25519');
+
+    const newKey: SshKeyItem = {
+      id: `key-${Date.now()}`,
+      name: manualName.trim(),
+      keyType: isEd ? 'ed25519' : 'rsa',
+      publicKey: manualPublicKey.trim(),
+      privateKey: manualPrivateKey.trim(),
+      fingerprint: '',
+      createdAt: new Date().toISOString(),
+    };
+
+    await saveKey(newKey);
+    setManualName('');
+    setManualPrivateKey('');
+    setManualPublicKey('');
+    setShowManualModal(false);
+    setUploadStatus(`Saved key "${newKey.name}" into encrypted keychain.`);
+    setTimeout(() => setUploadStatus(null), 3000);
   };
 
   const handleGenerate = async (e: React.FormEvent) => {
@@ -148,20 +180,29 @@ export const KeyManager: React.FC = () => {
         <div className="flex items-center space-x-2 self-start sm:self-auto">
           <button
             type="button"
+            onClick={() => setShowManualModal(true)}
+            className="px-3.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 font-semibold rounded-xl text-xs flex items-center space-x-1.5 transition-all shadow-sm"
+          >
+            <Plus className="w-3.5 h-3.5 text-emerald-400" />
+            <span>Manual Input / Paste</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="px-3.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 font-semibold rounded-lg text-xs flex items-center space-x-1.5 transition-all shadow-sm"
+            className="px-3.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 font-semibold rounded-xl text-xs flex items-center space-x-1.5 transition-all shadow-sm"
           >
             <Upload className="w-3.5 h-3.5 text-emerald-400" />
-            <span>Upload Key File</span>
+            <span>Browse File</span>
           </button>
 
           <button
             type="button"
             onClick={() => setShowGenerateModal(true)}
-            className="px-3.5 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold rounded-lg text-xs flex items-center space-x-1.5 transition-all shadow-md active:scale-[0.99]"
+            className="px-3.5 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold rounded-xl text-xs flex items-center space-x-1.5 transition-all shadow-md active:scale-[0.99]"
           >
-            <Plus className="w-4 h-4" />
-            <span>Generate New Key Pair</span>
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>Generate Key Pair</span>
           </button>
         </div>
       </div>
@@ -285,6 +326,86 @@ export const KeyManager: React.FC = () => {
           ))
         )}
       </div>
+
+      {/* Manual Input / Paste Modal */}
+      {showManualModal && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <form
+            onSubmit={handleManualAddSubmit}
+            className="w-full max-w-lg bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-white flex items-center space-x-2">
+                <KeyRound className="w-4 h-4 text-emerald-400" />
+                <span>Manual Input / Paste Private Key</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowManualModal(false)}
+                className="p-1 text-slate-400 hover:text-slate-200"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div>
+              <label className="text-xs font-medium text-slate-300 block mb-1">Key Name / Label</label>
+              <input
+                type="text"
+                required
+                value={manualName}
+                onChange={(e) => setManualName(e.target.value)}
+                placeholder="e.g. AWS Production Bastion, id_ed25519"
+                className="w-full bg-slate-950 border border-slate-700/80 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 font-mono"
+                autoFocus
+              />
+            </div>
+
+            <div>
+              <label className="text-xs font-medium text-slate-300 block mb-1">
+                Private Key Text (OpenSSH, PEM, or PKCS#8)
+              </label>
+              <textarea
+                rows={5}
+                required
+                value={manualPrivateKey}
+                onChange={(e) => setManualPrivateKey(e.target.value)}
+                placeholder="-----BEGIN OPENSSH PRIVATE KEY-----&#10;...&#10;-----END OPENSSH PRIVATE KEY-----"
+                className="w-full bg-slate-950 border border-slate-700/80 rounded-xl p-3 text-xs text-emerald-300 font-mono focus:outline-none focus:border-emerald-500"
+              />
+            </div>
+
+            <div>
+              <label className="text-xs font-medium text-slate-300 block mb-1">
+                Public Key (Optional)
+              </label>
+              <textarea
+                rows={2}
+                value={manualPublicKey}
+                onChange={(e) => setManualPublicKey(e.target.value)}
+                placeholder="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5... user@host"
+                className="w-full bg-slate-950 border border-slate-700/80 rounded-xl p-2.5 text-xs text-slate-300 font-mono focus:outline-none focus:border-emerald-500"
+              />
+            </div>
+
+            <div className="flex items-center justify-end space-x-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowManualModal(false)}
+                className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-medium transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold rounded-xl text-xs transition-colors shadow-sm"
+              >
+                Save to Keychain
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* Generate Key Modal */}
       {showGenerateModal && (

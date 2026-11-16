@@ -181,6 +181,36 @@ export const HostManager: React.FC = () => {
     } else if (d.includes('alpine')) {
       badgeColor = 'bg-sky-500/15 text-sky-400 border-sky-500/30';
       label = 'Alpine';
+    } else if (d.includes('suse')) {
+      badgeColor = 'bg-emerald-600/15 text-emerald-400 border-emerald-600/30';
+      label = 'openSUSE';
+    } else if (d.includes('freebsd') || d.includes('bsd')) {
+      badgeColor = 'bg-rose-600/15 text-rose-400 border-rose-600/30';
+      label = 'FreeBSD';
+    } else if (d.includes('oracle')) {
+      badgeColor = 'bg-red-600/15 text-red-400 border-red-600/30';
+      label = 'Oracle';
+    } else if (d.includes('raspberry')) {
+      badgeColor = 'bg-pink-500/15 text-pink-400 border-pink-500/30';
+      label = 'Raspberry Pi';
+    } else if (d.includes('proxmox')) {
+      badgeColor = 'bg-amber-600/15 text-amber-400 border-amber-600/30';
+      label = 'Proxmox';
+    } else if (d.includes('docker')) {
+      badgeColor = 'bg-blue-500/15 text-blue-400 border-blue-500/30';
+      label = 'Docker';
+    } else if (d.includes('kubernetes')) {
+      badgeColor = 'bg-indigo-500/15 text-indigo-400 border-indigo-500/30';
+      label = 'Kubernetes';
+    } else if (d.includes('aws')) {
+      badgeColor = 'bg-amber-500/15 text-amber-400 border-amber-500/30';
+      label = 'AWS';
+    } else if (d.includes('digitalocean')) {
+      badgeColor = 'bg-blue-500/15 text-blue-400 border-blue-500/30';
+      label = 'DigitalOcean';
+    } else if (d.includes('google') || d.includes('gcp')) {
+      badgeColor = 'bg-sky-500/15 text-sky-400 border-sky-500/30';
+      label = 'GCP';
     } else if (d.includes('centos')) {
       badgeColor = 'bg-purple-500/15 text-purple-400 border-purple-500/30';
       label = 'CentOS';

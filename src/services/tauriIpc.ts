@@ -313,7 +313,28 @@ export const TauriIpcService = {
       const { invoke } = await import('@tauri-apps/api/core');
       return invoke<KnownHostItem[]>('get_known_hosts');
     }
-    return [];
+    return storageGet<KnownHostItem[]>('known_hosts', []);
+  },
+
+  async deleteKnownHost(id: string): Promise<void> {
+    if (isTauriEnv()) {
+      const { invoke } = await import('@tauri-apps/api/core');
+      return invoke('delete_known_host', { id });
+    }
+    const list = storageGet<KnownHostItem[]>('known_hosts', []).filter((h) => h.id !== id);
+    storageSet('known_hosts', list);
+  },
+
+  async saveKnownHost(host: KnownHostItem): Promise<void> {
+    if (isTauriEnv()) {
+      const { invoke } = await import('@tauri-apps/api/core');
+      return invoke('save_known_host', { host });
+    }
+    const list = storageGet<KnownHostItem[]>('known_hosts', []);
+    const idx = list.findIndex((h) => h.id === host.id);
+    if (idx >= 0) list[idx] = host;
+    else list.push(host);
+    storageSet('known_hosts', list);
   },
 
   async getSettings(): Promise<AppSettings> {

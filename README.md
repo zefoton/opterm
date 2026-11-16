@@ -124,7 +124,18 @@ cargo test
 # Build frontend bundle
 npm run build
 
-# Build native desktop installer (.exe / .msi / .deb / .AppImage / .dmg)
-npm run tauri build
+# Build native desktop installer (NSIS Windows .exe installer)
+npx tauri build --bundles nsis
 ```
+
+---
+
+## 📖 Comprehensive Documentation
+Detailed architecture, security specifications, cryptographic models, and user workflow guides are available in the [OpTerm Technical & Architectural Manual](docs/TECHNICAL_MANUAL.md).
+
+---
+
+## ⚖️ Authorship & Legal Notice
+**OpTerm** is created, designed, and engineered exclusively by **Bezn Project** (`<support@beznproject.com>`). All rights reserved.
+
 

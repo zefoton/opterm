@@ -4,8 +4,7 @@
 fn main() {
     use std::io::Write;
     let is_askpass = std::env::var("OPTERM_ASKPASS_MODE").is_ok()
-        || std::env::args().any(|a| a == "--askpass")
-        || std::env::var("OPTERM_SSH_PASSWORD").is_ok();
+        || std::env::args().any(|a| a == "--askpass");
 
     if is_askpass {
         if let Ok(pass) = std::env::var("OPTERM_SSH_PASSWORD") {

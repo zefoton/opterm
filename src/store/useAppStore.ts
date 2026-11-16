@@ -83,6 +83,8 @@ interface AppState {
   saveForward: (forward: PortForwardRule) => Promise<void>;
   toggleForward: (id: string, active: boolean) => Promise<void>;
   deleteForward: (id: string) => Promise<void>;
+  saveKnownHost: (host: KnownHostItem) => Promise<void>;
+  deleteKnownHost: (id: string) => Promise<void>;
   saveWorkspace: (ws: SavedWorkspace) => Promise<void>;
   deleteWorkspace: (id: string) => Promise<void>;
   launchWorkspace: (ws: SavedWorkspace) => void;
@@ -314,6 +316,18 @@ export const useAppStore = create<AppState>((set, get) => ({
     await TauriIpcService.deletePortForward(id);
     const updated = await TauriIpcService.getPortForwards();
     set({ forwards: updated });
+  },
+
+  saveKnownHost: async (host) => {
+    await TauriIpcService.saveKnownHost(host);
+    const updated = await TauriIpcService.getKnownHosts();
+    set({ knownHosts: updated });
+  },
+
+  deleteKnownHost: async (id) => {
+    await TauriIpcService.deleteKnownHost(id);
+    const updated = await TauriIpcService.getKnownHosts();
+    set({ knownHosts: updated });
   },
 
   saveWorkspace: async (ws) => {

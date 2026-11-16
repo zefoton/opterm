@@ -285,6 +285,16 @@ async fn get_known_hosts(state: State<'_, AppServices>) -> Result<Vec<KnownHostI
 }
 
 #[tauri::command]
+async fn delete_known_host(id: String, state: State<'_, AppServices>) -> Result<(), String> {
+    state.vault.delete_known_host(&id).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn save_known_host(host: KnownHostItem, state: State<'_, AppServices>) -> Result<(), String> {
+    state.vault.save_known_host(host).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 async fn get_settings(state: State<'_, AppServices>) -> Result<AppSettings, String> {
     Ok(state.vault.get_settings().await)
 }
@@ -606,6 +616,13 @@ async fn query_ai_agent(
 
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(main_window) = app.get_webview_window("main") {
+                let _ = main_window.show();
+                let _ = main_window.unminimize();
+                let _ = main_window.set_focus();
+            }
+        }))
         .plugin(tauri_plugin_shell::init())
         .setup(|app| {
             let app_handle = app.handle().clone();
@@ -657,6 +674,8 @@ pub fn run() {
             toggle_port_forward,
             delete_port_forward,
             get_known_hosts,
+            delete_known_host,
+            save_known_host,
             get_settings,
             save_settings,
             is_onboarded,

@@ -57,7 +57,6 @@ export const ContextualDrawer: React.FC = () => {
   const [hostname, setHostname] = useState('');
   const [port, setPort] = useState(22);
   const [username, setUsername] = useState('root');
-  const [authType, setAuthType] = useState<'password' | 'privateKey' | 'agent'>('password');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [privateKeyId, setPrivateKeyId] = useState('');
@@ -73,6 +72,20 @@ export const ContextualDrawer: React.FC = () => {
   const [aiPrompt, setAiPrompt] = useState('');
   const [copiedCmd, setCopiedCmd] = useState<string | null>(null);
 
+  // Helper function to reset form state completely for new host insertion
+  const resetFormState = () => {
+    setHostId(`host-${Date.now()}`);
+    setName('');
+    setHostname('');
+    setPort(22);
+    setUsername('root');
+    setPassword('');
+    setPrivateKeyId('');
+    setOsDistro('linux');
+    setGroupId(groups[0]?.id || '');
+    setStartupScript('');
+  };
+
   // Sync form when editingHost changes
   useEffect(() => {
     if (contextualDrawer.editingHost) {
@@ -82,26 +95,15 @@ export const ContextualDrawer: React.FC = () => {
       setHostname(h.hostname);
       setPort(h.port);
       setUsername(h.username);
-      setAuthType(h.authType);
       setPassword(h.password || '');
       setPrivateKeyId(h.privateKeyId || '');
       setGroupId(h.groupId || '');
       setOsDistro(h.osDistro || 'linux');
       setStartupScript(h.startupScript || '');
     } else {
-      setHostId(`host-${Date.now()}`);
-      setName('');
-      setHostname('');
-      setPort(22);
-      setUsername('root');
-      setAuthType('password');
-      setPassword('');
-      setPrivateKeyId(keys[0]?.id || '');
-      setOsDistro('linux');
-      setGroupId(groups[0]?.id || '');
-      setStartupScript('');
+      resetFormState();
     }
-  }, [contextualDrawer.editingHost, keys, groups]);
+  }, [contextualDrawer.editingHost, contextualDrawer.isOpen, groups]);
 
   if (!contextualDrawer.isOpen) return null;
 
@@ -109,15 +111,17 @@ export const ContextualDrawer: React.FC = () => {
     e.preventDefault();
     if (!name.trim() || !hostname.trim()) return;
 
+    const effectiveAuthType: 'password' | 'privateKey' = privateKeyId.trim() ? 'privateKey' : 'password';
+
     const hostPayload: HostConfig = {
       id: hostId || `host-${Date.now()}`,
       name: name.trim(),
       hostname: hostname.trim(),
       port: Number(port) || 22,
       username: username.trim() || 'root',
-      authType,
-      password: authType === 'password' ? password : undefined,
-      privateKeyId: authType === 'privateKey' ? privateKeyId : undefined,
+      authType: effectiveAuthType,
+      password: password ? password : undefined,
+      privateKeyId: privateKeyId.trim() ? privateKeyId.trim() : undefined,
       groupId: groupId || undefined,
       group: groups.find((g) => g.id === groupId)?.name,
       osDistro: osDistro || 'linux',
@@ -134,15 +138,17 @@ export const ContextualDrawer: React.FC = () => {
     e.preventDefault();
     if (!name.trim() || !hostname.trim()) return;
 
+    const effectiveAuthType: 'password' | 'privateKey' = privateKeyId.trim() ? 'privateKey' : 'password';
+
     const hostPayload: HostConfig = {
       id: hostId || `host-${Date.now()}`,
       name: name.trim(),
       hostname: hostname.trim(),
       port: Number(port) || 22,
       username: username.trim() || 'root',
-      authType,
-      password: authType === 'password' ? password : undefined,
-      privateKeyId: authType === 'privateKey' ? privateKeyId : undefined,
+      authType: effectiveAuthType,
+      password: password ? password : undefined,
+      privateKeyId: privateKeyId.trim() ? privateKeyId.trim() : undefined,
       groupId: groupId || undefined,
       group: groups.find((g) => g.id === groupId)?.name,
       osDistro: osDistro || 'linux',
@@ -156,15 +162,18 @@ export const ContextualDrawer: React.FC = () => {
 
   const handleMergeInActiveSplit = async () => {
     if (!name.trim() || !hostname.trim()) return;
+
+    const effectiveAuthType: 'password' | 'privateKey' = privateKeyId.trim() ? 'privateKey' : 'password';
+
     const hostPayload: HostConfig = {
       id: hostId || `host-${Date.now()}`,
       name: name.trim(),
       hostname: hostname.trim(),
       port: Number(port) || 22,
       username: username.trim() || 'root',
-      authType,
-      password: authType === 'password' ? password : undefined,
-      privateKeyId: authType === 'privateKey' ? privateKeyId : undefined,
+      authType: effectiveAuthType,
+      password: password ? password : undefined,
+      privateKeyId: privateKeyId.trim() ? privateKeyId.trim() : undefined,
       groupId: groupId || undefined,
       osDistro: osDistro || 'linux',
       startupScript: startupScript.trim() || undefined,
@@ -208,7 +217,6 @@ export const ContextualDrawer: React.FC = () => {
         };
         await saveKey(newKey);
         setPrivateKeyId(newKey.id);
-        setAuthType('privateKey');
       }
     };
     reader.readAsText(file);
@@ -416,101 +424,94 @@ export const ContextualDrawer: React.FC = () => {
             </select>
           </div>
 
-          {/* Authentication Method */}
-          <div className="space-y-2 pt-1 border-t border-slate-800">
-            <label className="text-xs font-medium text-slate-300">Authentication Method</label>
-            <div className="grid grid-cols-3 gap-1 bg-slate-950 p-1 rounded-md border border-slate-800">
-              <button
-                type="button"
-                onClick={() => setAuthType('password')}
-                className={`py-1 text-xs rounded font-medium transition-colors ${
-                  authType === 'password'
-                    ? 'bg-slate-800 text-emerald-400 shadow-sm'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                Password
-              </button>
-              <button
-                type="button"
-                onClick={() => setAuthType('privateKey')}
-                className={`py-1 text-xs rounded font-medium transition-colors ${
-                  authType === 'privateKey'
-                    ? 'bg-slate-800 text-emerald-400 shadow-sm'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                SSH Key
-              </button>
-              <button
-                type="button"
-                onClick={() => setAuthType('agent')}
-                className={`py-1 text-xs rounded font-medium transition-colors ${
-                  authType === 'agent'
-                    ? 'bg-slate-800 text-emerald-400 shadow-sm'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                SSH Agent
-              </button>
+          {/* Unified Authentication Fields (Username, Password, and SSH Key simultaneously) */}
+          <div className="space-y-3 pt-2 border-t border-slate-800">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-semibold text-slate-200">Credentials & Key Authentication</label>
+              <span className="text-[10px] text-slate-500 font-mono">SSH Key takes priority</span>
             </div>
 
-            {authType === 'password' && (
+            {/* Password Field */}
+            <div>
+              <label className="text-[11px] font-medium text-slate-300 block mb-1">
+                Password <span className="text-slate-500 font-normal">(or private key passphrase)</span>
+              </label>
               <div className="relative">
                 <input
                   type={showPassword ? 'text' : 'password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter server password..."
-                  className="w-full bg-slate-950 border border-slate-700/80 rounded-md pl-3 pr-8 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 font-mono"
+                  placeholder="Enter server password or passphrase..."
+                  className="w-full bg-slate-950 border border-slate-700/80 rounded-xl pl-3 pr-8 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 font-mono transition-colors"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-2.5 top-2 text-slate-400 hover:text-slate-200"
+                  className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-200 transition-colors"
                 >
                   {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                 </button>
               </div>
-            )}
+            </div>
 
-            {authType === 'privateKey' && (
-              <div className="space-y-2">
-                <select
-                  value={privateKeyId}
-                  onChange={(e) => setPrivateKeyId(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-700/80 rounded-md px-3 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500"
-                >
-                  <option value="">Select saved SSH key from Keychain...</option>
-                  {keys.map((k) => (
-                    <option key={k.id} value={k.id}>
-                      {k.name} ({k.keyType.toUpperCase()})
-                    </option>
-                  ))}
-                </select>
-
-                {/* Inline File Picker + Drag-and-Drop Zone */}
-                <input
-                  ref={keyFileInputRef}
-                  type="file"
-                  accept=".pem,.ppk,.key,.pub,*"
-                  onChange={handleKeyFileSelect}
-                  className="hidden"
-                />
-                <div
-                  onClick={() => keyFileInputRef.current?.click()}
-                  onDragOver={(e) => e.preventDefault()}
-                  onDrop={handleKeyDrop}
-                  className="border border-dashed border-slate-700 hover:border-emerald-500/60 rounded-md p-3 text-center transition-colors bg-slate-950/40 cursor-pointer"
-                >
-                  <FileUp className="w-4 h-4 mx-auto text-emerald-400 mb-1" />
-                  <p className="text-[11px] text-slate-200 font-medium">
-                    Click to Upload or Drop <span className="font-mono text-emerald-400">.pem / .ppk / id_rsa / id_ed25519</span>
-                  </p>
-                  <p className="text-[10px] text-slate-500">Auto-imports into SQLite Keychain</p>
-                </div>
+            {/* SSH Key Selection & Upload */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="text-[11px] font-medium text-slate-300">
+                  SSH Private Key <span className="text-slate-500 font-normal">(Optional / Primary)</span>
+                </label>
+                {privateKeyId && (
+                  <button
+                    type="button"
+                    onClick={() => setPrivateKeyId('')}
+                    className="text-[10px] text-rose-400 hover:underline"
+                  >
+                    Clear Key
+                  </button>
+                )}
               </div>
-            )}
+
+              <select
+                value={privateKeyId}
+                onChange={(e) => setPrivateKeyId(e.target.value)}
+                className="w-full bg-slate-950 border border-slate-700/80 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 transition-colors"
+              >
+                <option value="">(No SSH Key - Use Password)</option>
+                {keys.map((k) => (
+                  <option key={k.id} value={k.id}>
+                    {k.name} ({k.keyType.toUpperCase()})
+                  </option>
+                ))}
+              </select>
+
+              {/* Inline File Picker + Drag-and-Drop Zone */}
+              <input
+                ref={keyFileInputRef}
+                type="file"
+                accept=".pem,.ppk,.key,.pub,*"
+                onChange={handleKeyFileSelect}
+                className="hidden"
+              />
+              <div
+                onClick={() => keyFileInputRef.current?.click()}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  handleKeyDrop(e);
+                }}
+                className="border-2 border-dashed border-slate-700/80 hover:border-emerald-500/60 rounded-xl p-3 text-center transition-colors bg-slate-950/40 hover:bg-slate-950/70 cursor-pointer flex flex-col items-center justify-center space-y-1 group"
+              >
+                <FileUp className="w-4 h-4 text-emerald-400 group-hover:scale-110 transition-transform" />
+                <p className="text-[11px] text-slate-200 font-medium">
+                  Click to Upload or Drop <span className="font-mono text-emerald-400">.pem / .key / id_rsa / id_ed25519</span>
+                </p>
+                <p className="text-[10px] text-slate-500">Auto-imports into SQLite Keychain</p>
+              </div>
+            </div>
           </div>
 
           {/* Operating System / Distribution Selector */}

@@ -463,11 +463,11 @@ export const TitleBar: React.FC = () => {
         {/* 4. Thin Vertical Divider */}
         <div
           style={{ backgroundColor: 'var(--border-color)' }}
-          className="h-4 w-[1px] mx-1.5 shrink-0"
+          className="hidden md:block h-4 w-[1px] mx-1.5 shrink-0"
         />
 
         {/* 5. Native Window Controls (-, □, ×) */}
-        <div className="flex items-center">
+        <div className="hidden md:flex items-center">
           <button
             type="button"
             onClick={handleMinimize}

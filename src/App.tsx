@@ -14,6 +14,7 @@ import { SftpManager } from './components/sftp/SftpManager';
 import { WorkspaceManager } from './components/vault/WorkspaceManager';
 import { NetworkToolsView } from './components/net_tools/NetworkToolsView';
 import { OnboardingWizard } from './components/onboarding/OnboardingWizard';
+import { BottomBar } from './components/layout/BottomBar';
 import { useAppStore } from './store/useAppStore';
 import { TauriIpcService } from './services/tauriIpc';
 
@@ -46,6 +47,25 @@ export const App: React.FC = () => {
       // Prevent browser accidental reload (F5 / Ctrl+R) dropping active SSH sessions
       if (e.key === 'F5' || (e.ctrlKey && e.key === 'r') || (e.metaKey && e.key === 'r')) {
         e.preventDefault();
+      }
+
+      // Terminal Font Zoom (Ctrl + Plus, Ctrl + Minus, Ctrl + 0)
+      if (e.ctrlKey || e.metaKey) {
+        if (e.key === '=' || e.key === '+' || e.code === 'NumpadAdd' || e.code === 'Equal') {
+          e.preventDefault();
+          const s = useAppStore.getState().settings;
+          const next = Math.min((s.fontSize || 14) + 1, 32);
+          useAppStore.getState().saveSettings({ ...s, fontSize: next });
+        } else if (e.key === '-' || e.key === '_' || e.code === 'NumpadSubtract' || e.code === 'Minus') {
+          e.preventDefault();
+          const s = useAppStore.getState().settings;
+          const next = Math.max((s.fontSize || 14) - 1, 8);
+          useAppStore.getState().saveSettings({ ...s, fontSize: next });
+        } else if (e.key === '0' || e.code === 'Numpad0' || e.code === 'Digit0') {
+          e.preventDefault();
+          const s = useAppStore.getState().settings;
+          useAppStore.getState().saveSettings({ ...s, fontSize: 14 });
+        }
       }
 
       // F11: Toggle Fullscreen
@@ -117,8 +137,18 @@ export const App: React.FC = () => {
       }
     };
 
+    const handleGlobalWheel = (e: WheelEvent) => {
+      if (e.ctrlKey) {
+        e.preventDefault();
+      }
+    };
+
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener('wheel', handleGlobalWheel, { passive: false });
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('wheel', handleGlobalWheel);
+    };
   }, [
     setCommandPaletteOpen,
     setSettingsModalOpen,
@@ -189,6 +219,9 @@ export const App: React.FC = () => {
         {/* Mutually Exclusive Right Panel (Server Config OR AI Assistant) */}
         <ContextualDrawer />
       </div>
+
+      {/* Responsive Micro-Status Footer Bar & Mobile Bottom Navigation */}
+      <BottomBar />
 
       {/* Global Overlays */}
       <CommandPalette />

@@ -15,6 +15,18 @@ import windowsSvg from '../../assets/os/windows.svg';
 import macosSvg from '../../assets/os/macos.svg';
 import linuxSvg from '../../assets/os/linux.svg';
 
+// High-resolution official icons from assets/distro_icons
+import susePng from '../../assets/distro_icons/suse.png';
+import freebsdPng from '../../assets/distro_icons/freebsd.png';
+import oraclePng from '../../assets/distro_icons/oracle.png';
+import raspberryPng from '../../assets/distro_icons/raspberry.png';
+import proxmoxPng from '../../assets/distro_icons/proxmox.png';
+import dockerPng from '../../assets/distro_icons/docker.png';
+import k8sPng from '../../assets/distro_icons/kubernetes.png';
+import awsPng from '../../assets/distro_icons/aws.png';
+import digitaloceanPng from '../../assets/distro_icons/digitalocean.png';
+import gcpPng from '../../assets/distro_icons/googlecloud.png';
+
 export interface OsOption {
   id: DistroType;
   label: string;
@@ -29,10 +41,20 @@ export const OS_DISTRO_OPTIONS: OsOption[] = [
   { id: 'rhel', label: 'Red Hat (RHEL)', color: '#EE0000' },
   { id: 'arch', label: 'Arch Linux', color: '#1793D1' },
   { id: 'alpine', label: 'Alpine Linux', color: '#0D597F' },
+  { id: 'suse', label: 'openSUSE / SLES', color: '#73BA25' },
+  { id: 'freebsd', label: 'FreeBSD', color: '#AB2B28' },
+  { id: 'oracle', label: 'Oracle Linux', color: '#F80000' },
+  { id: 'raspberry', label: 'Raspberry Pi OS', color: '#C51A4A' },
+  { id: 'proxmox', label: 'Proxmox VE', color: '#E57000' },
   { id: 'kali', label: 'Kali Linux', color: '#268BEE' },
   { id: 'amazon', label: 'Amazon Linux', color: '#FF9900' },
   { id: 'windows', label: 'Windows Server / OpenSSH', color: '#0078D4' },
   { id: 'macos', label: 'macOS', color: '#E2E8F0' },
+  { id: 'docker', label: 'Docker Container Node', color: '#2496ED' },
+  { id: 'kubernetes', label: 'Kubernetes Node', color: '#326CE5' },
+  { id: 'aws', label: 'AWS EC2 Instance', color: '#FF9900' },
+  { id: 'digitalocean', label: 'DigitalOcean Droplet', color: '#0080FF' },
+  { id: 'googlecloud', label: 'Google Cloud Compute', color: '#4285F4' },
   { id: 'linux', label: 'Generic Linux (Tux)', color: '#FCC624' },
 ];
 
@@ -45,7 +67,17 @@ export const getOsLabel = (distro?: string): string => {
   if (d.includes('rhel') || d.includes('redhat') || d.includes('rocky') || d.includes('alma')) return 'RHEL';
   if (d.includes('arch')) return 'Arch';
   if (d.includes('alpine')) return 'Alpine';
+  if (d.includes('suse') || d.includes('opensuse')) return 'openSUSE';
+  if (d.includes('freebsd') || d.includes('bsd')) return 'FreeBSD';
+  if (d.includes('oracle')) return 'Oracle Linux';
+  if (d.includes('raspberry') || d.includes('raspbian')) return 'Raspberry Pi';
+  if (d.includes('proxmox')) return 'Proxmox';
   if (d.includes('kali')) return 'Kali';
+  if (d.includes('docker')) return 'Docker';
+  if (d.includes('kubernetes') || d.includes('k8s')) return 'Kubernetes';
+  if (d.includes('aws') || d.includes('ec2')) return 'AWS';
+  if (d.includes('digitalocean') || d.includes('do')) return 'DigitalOcean';
+  if (d.includes('gcp') || d.includes('google')) return 'Google Cloud';
   if (d.includes('amazon') || d.includes('amzn')) return 'Amazon';
   if (d.includes('windows') || d.includes('win')) return 'Windows';
   if (d.includes('macos') || d.includes('darwin')) return 'macOS';
@@ -63,6 +95,16 @@ export const getOsIconSrc = (distro?: string): string => {
   if (d.includes('rhel') || d.includes('redhat') || d.includes('rocky') || d.includes('alma')) return rhelSvg;
   if (d.includes('arch')) return archSvg;
   if (d.includes('alpine')) return alpineSvg;
+  if (d.includes('suse') || d.includes('opensuse')) return susePng;
+  if (d.includes('freebsd') || d.includes('bsd')) return freebsdPng;
+  if (d.includes('oracle')) return oraclePng;
+  if (d.includes('raspberry') || d.includes('raspbian')) return raspberryPng;
+  if (d.includes('proxmox')) return proxmoxPng;
+  if (d.includes('docker')) return dockerPng;
+  if (d.includes('kubernetes') || d.includes('k8s')) return k8sPng;
+  if (d.includes('aws') || d.includes('ec2')) return awsPng;
+  if (d.includes('digitalocean') || d.includes('do')) return digitaloceanPng;
+  if (d.includes('gcp') || d.includes('google')) return gcpPng;
   if (d.includes('kali')) return kaliSvg;
   if (d.includes('amazon') || d.includes('amzn')) return amazonSvg;
   if (d.includes('windows') || d.includes('win')) return windowsSvg;

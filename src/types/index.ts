@@ -18,6 +18,16 @@ export type DistroType =
   | 'windows'
   | 'macos'
   | 'linux'
+  | 'suse'
+  | 'freebsd'
+  | 'oracle'
+  | 'raspberry'
+  | 'proxmox'
+  | 'docker'
+  | 'kubernetes'
+  | 'aws'
+  | 'digitalocean'
+  | 'googlecloud'
   | 'other';
 
 export interface HostConfig {

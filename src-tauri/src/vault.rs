@@ -583,6 +583,22 @@ impl VaultManager {
         }
     }
 
+    pub async fn delete_known_host(&self, id: &str) -> Result<()> {
+        let conn = self.conn.lock().await;
+        conn.execute("DELETE FROM known_hosts WHERE id = ?", params![id])?;
+        Ok(())
+    }
+
+    pub async fn save_known_host(&self, host: KnownHostItem) -> Result<()> {
+        let conn = self.conn.lock().await;
+        let trusted_i = if host.trusted { 1 } else { 0 };
+        conn.execute(
+            "INSERT OR REPLACE INTO known_hosts (id, hostname, port, key_type, fingerprint, trusted, first_seen) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            params![host.id, host.hostname, host.port as i64, host.key_type, host.fingerprint, trusted_i, host.first_seen],
+        )?;
+        Ok(())
+    }
+
     // === App Settings ===
     pub async fn get_settings(&self) -> AppSettings {
         let conn = self.conn.lock().await;

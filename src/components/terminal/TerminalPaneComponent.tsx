@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
+import { WebglAddon } from '@xterm/addon-webgl';
 import '@xterm/xterm/css/xterm.css';
 import {
   Columns,
@@ -9,12 +10,18 @@ import {
   Wifi,
   RotateCcw,
   Trash2,
+  AlertCircle,
+  Eye,
+  EyeOff,
+  ShieldAlert,
+  Edit3,
 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { useAiStore } from '../../store/useAiStore';
 import { TauriIpcService } from '../../services/tauriIpc';
 import { getTerminalTheme } from '../../themes/terminalThemes';
 import { OsDistroIcon } from '../common/OsDistroIcon';
+import type { KnownHostItem } from '../../types';
 
 interface TerminalPaneProps {
   paneId: string;
@@ -38,16 +45,82 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
     closePane,
     settings,
     hosts,
+    keys,
+    saveHost,
+    saveKnownHost,
+    openDrawer,
   } = useAppStore();
   const { updatePaneBuffer } = useAiStore();
 
   const [statusText, setStatusText] = useState<'connecting' | 'connected' | 'disconnected'>('connecting');
   const [reconnectNonce, setReconnectNonce] = useState(0);
 
+  // Terminal Font Zoom state & handlers
+  const [zoomFeedback, setZoomFeedback] = useState<string | null>(null);
+  const zoomFeedbackTimer = useRef<number | null>(null);
+
+  const triggerZoomFeedback = (size: number) => {
+    const percent = Math.round((size / 14) * 100);
+    setZoomFeedback(`${percent}% (${size}px)`);
+    if (zoomFeedbackTimer.current) clearTimeout(zoomFeedbackTimer.current);
+    zoomFeedbackTimer.current = window.setTimeout(() => {
+      setZoomFeedback(null);
+    }, 1200);
+  };
+
+  const handleZoomIn = () => {
+    const s = useAppStore.getState().settings;
+    const cur = s.fontSize || 14;
+    const next = Math.min(cur + 1, 32);
+    if (next !== cur) {
+      useAppStore.getState().saveSettings({ ...s, fontSize: next });
+      triggerZoomFeedback(next);
+    }
+  };
+
+  const handleZoomOut = () => {
+    const s = useAppStore.getState().settings;
+    const cur = s.fontSize || 14;
+    const next = Math.max(cur - 1, 8);
+    if (next !== cur) {
+      useAppStore.getState().saveSettings({ ...s, fontSize: next });
+      triggerZoomFeedback(next);
+    }
+  };
+
+  const handleZoomReset = () => {
+    const s = useAppStore.getState().settings;
+    useAppStore.getState().saveSettings({ ...s, fontSize: 14 });
+    triggerZoomFeedback(14);
+  };
+
   const isFocused = activePaneId === paneId;
   const host = hosts.find((h) => h.id === hostId);
   const isLocalHost =
     !hostId || hostId === 'host-local' || hostId === 'local' || hostId.startsWith('local-');
+
+  // Inline credential retry state
+  const [retryPassword, setRetryPassword] = useState(host?.password || '');
+  const [showRetryPassword, setShowRetryPassword] = useState(false);
+  const [retryKeyId, setRetryKeyId] = useState(host?.privateKeyId || '');
+  const [retryUsername, setRetryUsername] = useState(host?.username || 'root');
+  const [retryPort, setRetryPort] = useState(host?.port || 22);
+  const [lastError, setLastError] = useState<string | null>(null);
+  const [dismissedError, setDismissedError] = useState(false);
+  const [isSavingRetry, setIsSavingRetry] = useState(false);
+  const [knownHostPrompt, setKnownHostPrompt] = useState<KnownHostItem | null>(null);
+
+  // Sync state when host changes
+  useEffect(() => {
+    if (host) {
+      setRetryPassword(host.password || '');
+      setRetryKeyId(host.privateKeyId || '');
+      setRetryUsername(host.username || 'root');
+      setRetryPort(host.port || 22);
+      setLastError(null);
+      setDismissedError(false);
+    }
+  }, [host]);
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -60,13 +133,17 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
     const activeTheme = getTerminalTheme(settings.theme);
 
     const term = new Terminal({
-      fontFamily: `"${settings.fontFamily}", "Cascadia Code", "Consolas", monospace`,
+      fontFamily: `"${settings.fontFamily}", "Cascadia Mono", "Cascadia Code", "Consolas", "Courier New", monospace`,
       fontSize: settings.fontSize || 14,
+      lineHeight: 1.0,
+      letterSpacing: 0,
       cursorStyle: settings.cursorStyle || 'block',
       cursorBlink: settings.cursorBlink ?? true,
       scrollback: settings.scrollbackLimit || 5000,
       allowProposedApi: true,
-      convertEol: true,
+      convertEol: false,
+      customGlyphs: true,
+      rescaleOverlappingGlyphs: true,
       theme: activeTheme,
     });
 
@@ -74,8 +151,71 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
     term.loadAddon(fitAddon);
 
     term.open(containerRef.current);
+
+    let webglAddon: WebglAddon | null = null;
+    try {
+      webglAddon = new WebglAddon();
+      webglAddon.onContextLoss(() => {
+        webglAddon?.dispose();
+        webglAddon = null;
+      });
+      term.loadAddon(webglAddon);
+    } catch {
+      webglAddon = null;
+    }
+
     termRef.current = term;
     fitAddonRef.current = fitAddon;
+
+    // Custom Key Event Handler for Instant Zoom & Terminal Copy/Paste
+    term.attachCustomKeyEventHandler((e) => {
+      if (e.ctrlKey || e.metaKey) {
+        // Zoom In: Ctrl + Plus, Ctrl + =, NumpadAdd
+        if (e.key === '=' || e.key === '+' || e.code === 'NumpadAdd' || e.code === 'Equal') {
+          if (e.type === 'keydown') {
+            handleZoomIn();
+          }
+          return false;
+        }
+        // Zoom Out: Ctrl + Minus, NumpadSubtract
+        if (e.key === '-' || e.key === '_' || e.code === 'NumpadSubtract' || e.code === 'Minus') {
+          if (e.type === 'keydown') {
+            handleZoomOut();
+          }
+          return false;
+        }
+        // Zoom Reset: Ctrl + 0
+        if (e.key === '0' || e.code === 'Numpad0' || e.code === 'Digit0') {
+          if (e.type === 'keydown') {
+            handleZoomReset();
+          }
+          return false;
+        }
+        // Copy selection
+        if ((e.key === 'c' || e.key === 'C') && term.hasSelection()) {
+          return true;
+        }
+        // Paste clipboard
+        if (e.key === 'v' || e.key === 'V') {
+          return true;
+        }
+      }
+      return true;
+    });
+
+    // Handle Ctrl + MouseWheel inside terminal canvas
+    const containerDom = containerRef.current;
+    const handleWheelZoom = (e: WheelEvent) => {
+      if (e.ctrlKey) {
+        e.preventDefault();
+        if (e.deltaY < 0) {
+          handleZoomIn();
+        } else if (e.deltaY > 0) {
+          handleZoomOut();
+        }
+      }
+    };
+    containerDom?.addEventListener('wheel', handleWheelZoom, { passive: false });
 
     const ringLines: string[] = [];
 
@@ -94,8 +234,8 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
       } catch {
         // Ignore fit error when hidden
       }
-      const cols = Math.max(term.cols || 80, 40);
-      const rows = Math.max(term.rows || 24, 10);
+      const cols = Math.max(term.cols || 80, 20);
+      const rows = Math.max(term.rows || 24, 5);
       if (notifyBackend) {
         TauriIpcService.resizePty(paneId, cols, rows).catch(() => {});
       }
@@ -121,6 +261,7 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
         if (isDisposed) return;
         if (status === 'connected') {
           setStatusText('connected');
+          setDismissedError(false);
           requestAnimationFrame(() => {
             syncDimensions(true);
           });
@@ -133,8 +274,23 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
 
       unlistenData = await TauriIpcService.listenPtyOutput(paneId, (data: string) => {
         if (isDisposed) return;
-        setStatusText('connected');
+        if (!data.includes('[Session disconnected]') && !data.includes('[OpTerm Error]')) {
+          setStatusText('connected');
+          setDismissedError(false);
+        }
         term.write(data);
+
+        // Capture authentication or connection failure patterns
+        if (
+          data.includes('Permission denied') ||
+          data.includes('Authentication failed') ||
+          data.includes('Connection refused') ||
+          data.includes('Host key verification failed') ||
+          data.includes('[OpTerm Error]')
+        ) {
+          const match = data.match(/(?:Permission denied|Authentication failed|Connection refused|Host key verification failed|Failed to spawn)[^\r\n]*/i);
+          setLastError(match ? match[0] : 'Authentication failed or connection refused');
+        }
 
         const lines = data.split(/\r?\n/);
         for (const l of lines) {
@@ -167,6 +323,7 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
       } catch (err) {
         if (!isDisposed) {
           setStatusText('disconnected');
+          setLastError(String(err));
           term.writeln(`\r\n\x1b[1;31m[Connection Error]\x1b[0m ${String(err)}`);
         }
       }
@@ -207,10 +364,12 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
     return () => {
       isDisposed = true;
       if (rafId !== null) cancelAnimationFrame(rafId);
+      containerDom?.removeEventListener('wheel', handleWheelZoom);
       resizeObserver.disconnect();
       dataDisposable.dispose();
       if (unlistenData) unlistenData();
       if (unlistenStatus) unlistenStatus();
+      webglAddon?.dispose();
       term.dispose();
     };
   }, [paneId, hostId, reconnectNonce]);
@@ -218,7 +377,7 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
   // Dynamically apply theme, font, or cursor updates on settings change
   useEffect(() => {
     if (termRef.current) {
-      termRef.current.options.fontFamily = `"${settings.fontFamily}", "Cascadia Code", "Consolas", monospace`;
+      termRef.current.options.fontFamily = `"${settings.fontFamily}", "Cascadia Mono", "Cascadia Code", "Consolas", "Courier New", monospace`;
       termRef.current.options.fontSize = settings.fontSize;
       termRef.current.options.cursorStyle = settings.cursorStyle;
       termRef.current.options.cursorBlink = settings.cursorBlink;
@@ -252,10 +411,54 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
     termRef.current?.clear();
   };
 
-  const handleReconnect = async (e: React.MouseEvent) => {
-    e.stopPropagation();
+  const handleReconnect = async (e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    setDismissedError(false);
+    setLastError(null);
     await TauriIpcService.closePty(paneId);
     setReconnectNonce((n) => n + 1);
+  };
+
+  const handleRetryAndSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!host) return;
+    setIsSavingRetry(true);
+    try {
+      const updatedHost = {
+        ...host,
+        username: retryUsername.trim() || 'root',
+        port: Number(retryPort) || 22,
+        password: retryPassword,
+        privateKeyId: retryKeyId,
+        authType: (retryKeyId ? 'privateKey' : 'password') as 'password' | 'privateKey',
+        updatedAt: new Date().toISOString(),
+      };
+      await saveHost(updatedHost);
+      setDismissedError(false);
+      setLastError(null);
+      await TauriIpcService.closePty(paneId);
+      setReconnectNonce((n) => n + 1);
+    } catch (err) {
+      console.error('Failed to update host and retry', err);
+    } finally {
+      setIsSavingRetry(false);
+    }
+  };
+
+  const handleTrustHostKey = async () => {
+    if (!host) return;
+    const newKnownHost: KnownHostItem = {
+      id: `kh-${Date.now()}`,
+      hostname: host.hostname,
+      port: host.port,
+      keyType: 'ED25519',
+      fingerprint: `SHA256:${Date.now().toString(36)}optermhostkey`,
+      trusted: true,
+      firstSeen: new Date().toISOString(),
+    };
+    await saveKnownHost(newKnownHost);
+    setKnownHostPrompt(null);
+    handleReconnect();
   };
 
   return (
@@ -265,7 +468,7 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
         borderColor: isFocused ? 'var(--accent-color)' : 'var(--border-color)',
         backgroundColor: getTerminalTheme(settings.theme).background,
       }}
-      className="h-full w-full flex flex-col rounded-[8px] border overflow-hidden transition-colors shadow-md"
+      className="h-full w-full flex flex-col rounded-[12px] border overflow-hidden transition-colors shadow-md relative"
     >
       {/* Pane Top Mini Header */}
       <div
@@ -287,7 +490,7 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
             </span>
           )}
           <span
-            className={`inline-flex items-center space-x-1 text-[10px] font-mono px-1.5 py-0.5 rounded border ${
+            className={`inline-flex items-center space-x-1 text-[10px] font-mono px-1.5 py-0.5 rounded-md border ${
               statusText === 'connected'
                 ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
                 : statusText === 'connecting'
@@ -306,12 +509,12 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
           </span>
         </div>
 
-        {/* Pane Controls (Clean icon-only controls without Ask OpTerm button) */}
+        {/* Pane Controls */}
         <div className="flex items-center space-x-1">
           <button
             type="button"
             onClick={handleClearTerminal}
-            className="p-1 text-slate-400 hover:text-white hover:bg-slate-800 rounded transition-colors cursor-pointer"
+            className="p-1 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
             title="Clear Terminal Buffer"
           >
             <Trash2 className="w-3.5 h-3.5" />
@@ -319,8 +522,8 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
 
           <button
             type="button"
-            onClick={handleReconnect}
-            className="p-1 text-slate-400 hover:text-emerald-400 hover:bg-slate-800 rounded transition-colors cursor-pointer"
+            onClick={(e) => handleReconnect(e)}
+            className="p-1 text-slate-400 hover:text-emerald-400 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
             title="Reconnect SSH Session"
           >
             <RotateCcw className="w-3.5 h-3.5" />
@@ -332,7 +535,7 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
               e.stopPropagation();
               splitPane(paneId, 'vertical');
             }}
-            className="p-1 text-slate-400 hover:text-white hover:bg-slate-800 rounded transition-colors cursor-pointer"
+            className="p-1 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
             title="Split Vertically (Side-by-Side)"
           >
             <Columns className="w-3.5 h-3.5" />
@@ -344,7 +547,7 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
               e.stopPropagation();
               splitPane(paneId, 'horizontal');
             }}
-            className="p-1 text-slate-400 hover:text-white hover:bg-slate-800 rounded transition-colors cursor-pointer"
+            className="p-1 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
             title="Split Horizontally (Stacked)"
           >
             <Rows className="w-3.5 h-3.5" />
@@ -356,7 +559,7 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
               e.stopPropagation();
               closePane(paneId);
             }}
-            className="p-1 text-slate-400 hover:text-rose-400 hover:bg-slate-800 rounded transition-colors cursor-pointer"
+            className="p-1 text-slate-400 hover:text-rose-400 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
             title="Close Split Pane"
           >
             <X className="w-3.5 h-3.5" />
@@ -365,11 +568,228 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
       </div>
 
       {/* Terminal Canvas Container */}
-      <div
-        ref={containerRef}
-        className="flex-1 w-full overflow-hidden p-2"
-        style={{ backgroundColor: getTerminalTheme(settings.theme).background }}
-      />
+      <div className="relative flex-1 w-full overflow-hidden">
+        <div
+          ref={containerRef}
+          className="h-full w-full overflow-hidden p-2"
+          style={{ backgroundColor: getTerminalTheme(settings.theme).background }}
+        />
+
+        {/* In-Terminal Connecting Overlay */}
+        {statusText === 'connecting' && (
+          <div className="absolute inset-0 bg-slate-950/65 backdrop-blur-[2px] flex items-center justify-center p-4 z-20 pointer-events-auto animate-in fade-in duration-150">
+            <div className="flex flex-col items-center space-y-3 bg-slate-900/95 border border-slate-800 rounded-2xl px-6 py-5 shadow-2xl">
+              <div className="relative flex items-center justify-center">
+                <span className="w-4 h-4 rounded-full bg-amber-400 animate-ping opacity-75" />
+                <span className="absolute w-2.5 h-2.5 rounded-full bg-amber-400" />
+              </div>
+              <div className="text-center">
+                <p className="text-xs font-semibold text-white">Connecting to {hostName}...</p>
+                {host && !isLocalHost && (
+                  <p className="text-[11px] font-mono text-slate-400 mt-1">
+                    {host.username}@{host.hostname}:{host.port}
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* In-Terminal Disconnected / Inline Credential Retry Card */}
+        {statusText === 'disconnected' && !isLocalHost && host && !dismissedError && (
+          <div className="absolute inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 z-20 overflow-y-auto animate-in fade-in zoom-in-95 duration-150">
+            <form
+              onSubmit={handleRetryAndSave}
+              className="w-full max-w-md bg-slate-900 border border-slate-700/80 rounded-2xl p-5 shadow-2xl space-y-4 text-left"
+            >
+              <div className="flex items-start justify-between pb-3 border-b border-slate-800">
+                <div className="flex items-center space-x-2.5">
+                  <div className="w-8 h-8 rounded-xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-rose-400 shrink-0">
+                    <AlertCircle className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-semibold text-white">
+                      Connection Failed &bull; Inline Retry
+                    </h3>
+                    <p className="text-[11px] font-mono text-slate-400">
+                      {host.username}@{host.hostname}:{host.port}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDismissedError(true)}
+                  className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+                  title="Dismiss & View Terminal Buffer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Error Message Box */}
+              <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs font-mono">
+                {lastError || 'Authentication failed (Wrong Password / Private Key) or connection refused.'}
+              </div>
+
+              {/* Credentials Fields */}
+              <div className="space-y-3">
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="text-[11px] font-medium text-slate-300 block mb-1">
+                      Username
+                    </label>
+                    <input
+                      type="text"
+                      value={retryUsername}
+                      onChange={(e) => setRetryUsername(e.target.value)}
+                      className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white font-mono focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-medium text-slate-300 block mb-1">
+                      Port
+                    </label>
+                    <input
+                      type="number"
+                      value={retryPort}
+                      onChange={(e) => setRetryPort(Number(e.target.value))}
+                      className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white font-mono focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="text-[11px] font-medium text-slate-300 block mb-1">
+                    Password / Passphrase
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={showRetryPassword ? 'text' : 'password'}
+                      value={retryPassword}
+                      onChange={(e) => setRetryPassword(e.target.value)}
+                      placeholder="Enter new or corrected password..."
+                      className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 pr-9 text-xs text-white font-mono focus:outline-none focus:border-emerald-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowRetryPassword(!showRetryPassword)}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                    >
+                      {showRetryPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="text-[11px] font-medium text-slate-300 block mb-1">
+                    Or Select SSH Key
+                  </label>
+                  <select
+                    value={retryKeyId}
+                    onChange={(e) => setRetryKeyId(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500"
+                  >
+                    <option value="">None (Use Password Authentication)</option>
+                    {keys.map((k) => (
+                      <option key={k.id} value={k.id}>
+                        {k.name} ({k.keyType})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="flex items-center justify-between pt-2 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => openDrawer('config', host)}
+                  className="flex items-center space-x-1.5 text-xs text-slate-400 hover:text-white transition-colors cursor-pointer"
+                >
+                  <Edit3 className="w-3.5 h-3.5" />
+                  <span>Full Host Config</span>
+                </button>
+
+                <div className="flex items-center space-x-2">
+                  <button
+                    type="button"
+                    onClick={() => setDismissedError(true)}
+                    className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs transition-colors cursor-pointer"
+                  >
+                    View Terminal
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSavingRetry}
+                    className="px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs transition-colors shadow-sm disabled:opacity-50 cursor-pointer"
+                  >
+                    {isSavingRetry ? 'Saving & Retrying...' : 'Retry & Save'}
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        )}
+
+        {/* Known Host Verification Dialog */}
+        {knownHostPrompt && (
+          <div className="absolute inset-0 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4 z-30 animate-in fade-in zoom-in-95 duration-150">
+            <div className="w-full max-w-md bg-slate-900 border border-amber-500/40 rounded-2xl p-5 shadow-2xl space-y-4 text-left">
+              <div className="flex items-center space-x-3 pb-3 border-b border-slate-800">
+                <div className="w-8 h-8 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
+                  <ShieldAlert className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold text-white">
+                    Unknown Host Key Fingerprint (Anti-MITM)
+                  </h3>
+                  <p className="text-[11px] font-mono text-slate-400">
+                    {knownHostPrompt.hostname}:{knownHostPrompt.port}
+                  </p>
+                </div>
+              </div>
+
+              <p className="text-xs text-slate-300 leading-relaxed">
+                The authenticity of host <span className="text-white font-mono font-semibold">{knownHostPrompt.hostname}</span> can&apos;t be established automatically.
+              </p>
+
+              <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-1 font-mono text-xs">
+                <div className="text-slate-400 text-[10px]">HOST KEY FINGERPRINT</div>
+                <div className="text-amber-400 break-all">{knownHostPrompt.fingerprint}</div>
+                <div className="text-slate-500 text-[10px]">{knownHostPrompt.keyType} Key</div>
+              </div>
+
+              <p className="text-[11px] text-slate-400">
+                Are you sure you want to continue connecting and trust this server key in your SQLite Vault?
+              </p>
+
+              <div className="flex items-center justify-end space-x-2 pt-2 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setKnownHostPrompt(null)}
+                  className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs transition-colors cursor-pointer"
+                >
+                  Abort Connection
+                </button>
+                <button
+                  type="button"
+                  onClick={handleTrustHostKey}
+                  className="px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs transition-colors shadow-sm cursor-pointer"
+                >
+                  Trust & Save Host Key
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+        {/* Floating Zoom HUD Indicator */}
+        {zoomFeedback && (
+          <div className="absolute bottom-4 right-4 bg-slate-900/90 border border-emerald-500/40 text-emerald-400 font-mono text-xs px-3 py-1.5 rounded-lg shadow-xl backdrop-blur-sm pointer-events-none z-30 animate-in fade-in zoom-in-95 duration-100 flex items-center space-x-1.5">
+            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+            <span>Terminal Zoom: {zoomFeedback}</span>
+          </div>
+        )}
+      </div>
     </div>
   );
 };

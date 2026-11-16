@@ -1,9 +1,10 @@
-import React from 'react';
-import { ShieldCheck, ShieldAlert, CheckCircle, Fingerprint } from 'lucide-react';
+import React, { useState } from 'react';
+import { ShieldCheck, ShieldAlert, CheckCircle, Fingerprint, Trash2 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 
 export const KnownHostManager: React.FC = () => {
-  const { knownHosts } = useAppStore();
+  const { knownHosts, deleteKnownHost } = useAppStore();
+  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
 
   return (
     <div className="h-full w-full flex flex-col p-6 bg-slate-950 overflow-y-auto select-none">
@@ -55,13 +56,59 @@ export const KnownHostManager: React.FC = () => {
                 </div>
               </div>
 
-              <div className="text-[11px] text-slate-500 font-mono">
-                First verified: {new Date(host.firstSeen).toLocaleDateString()}
+              <div className="flex items-center space-x-3 self-end md:self-auto">
+                <div className="text-[11px] text-slate-500 font-mono">
+                  First verified: {new Date(host.firstSeen).toLocaleDateString()}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDeleteConfirmId(host.id)}
+                  className="p-1.5 text-slate-500 hover:text-rose-400 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+                  title="Remove Known Host Key (if server was rebuilt)"
+                >
+                  <Trash2 size={14} />
+                </button>
               </div>
             </div>
           ))
         )}
       </div>
+
+      {/* Delete Confirmation Modal */}
+      {deleteConfirmId && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4 shadow-2xl">
+            <h3 className="text-sm font-semibold text-white flex items-center space-x-2">
+              <ShieldAlert className="text-rose-400" size={18} />
+              <span>Remove Host Fingerprint?</span>
+            </h3>
+            <p className="text-xs text-slate-400">
+              Removing this host key will reset fingerprint verification for this server. You will be prompted to trust the new key the next time you connect.
+            </p>
+            <div className="flex items-center justify-end space-x-2 pt-2 border-t border-slate-800">
+              <button
+                type="button"
+                onClick={() => setDeleteConfirmId(null)}
+                className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-xs transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  if (deleteConfirmId) {
+                    await deleteKnownHost(deleteConfirmId);
+                    setDeleteConfirmId(null);
+                  }
+                }}
+                className="px-3.5 py-1.5 bg-rose-500 hover:bg-rose-400 text-white font-semibold rounded-lg text-xs transition-colors cursor-pointer shadow-sm"
+              >
+                Remove Fingerprint
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
