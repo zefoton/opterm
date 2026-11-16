@@ -536,15 +536,26 @@ export const SettingsModal: React.FC = () => {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-xs font-semibold text-slate-200 block mb-1">
-                    Scrollback Buffer (Lines)
-                  </label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-xs font-semibold text-slate-200 block">
+                      Scrollback Buffer (Lines)
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setScrollbackLimit(1000000)}
+                      className="text-[10px] text-emerald-400 hover:underline font-mono cursor-pointer"
+                    >
+                      Set Unlimited (1M)
+                    </button>
+                  </div>
                   <input
                     type="number"
                     value={scrollbackLimit}
                     onChange={(e) => setScrollbackLimit(Number(e.target.value))}
+                    placeholder="e.g. 500000 or 0 for Unlimited"
                     className="w-full bg-slate-950 border border-slate-700 rounded-md px-3 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500 font-mono"
                   />
+                  <span className="text-[10px] text-slate-500 mt-0.5 block">0 atau 1,000,000 = Mode Unlimited (GPU Accelerated)</span>
                 </div>
 
                 <div>
@@ -947,7 +958,12 @@ export const SettingsModal: React.FC = () => {
                 </button>
               </div>
 
-              {updateInfo?.hasUpdate ? (
+              {isCheckingUpdate ? (
+                <div className="w-full max-w-md p-3 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-center space-x-2 text-xs text-slate-400">
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin text-emerald-400" />
+                  <span>Connecting to opterm.beznproject.com update manifest...</span>
+                </div>
+              ) : updateInfo?.hasUpdate ? (
                 <div className="w-full max-w-md p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-left space-y-2.5">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold text-emerald-300 flex items-center space-x-1.5">
@@ -973,9 +989,10 @@ export const SettingsModal: React.FC = () => {
                   </button>
                 </div>
               ) : updateInfo ? (
-                <p className="text-[11px] text-slate-500 font-mono">
-                  You are running the latest version (v{updateInfo.currentVersion}).
-                </p>
+                <div className="w-full max-w-md p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex items-center justify-center space-x-2 text-xs text-emerald-400">
+                  <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
+                  <span className="font-semibold">OpTerm is up to date (Version 1.2.3)</span>
+                </div>
               ) : null}
             </div>
           )}

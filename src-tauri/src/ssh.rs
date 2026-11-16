@@ -419,8 +419,9 @@ impl SshManager {
                             if let Some(session) = panes.get_mut(&pane_id_out) {
                                 session.is_connected = true;
                                 session.raw_history.push_str(&text);
-                                if session.raw_history.len() > 65536 {
-                                    let mut cut = session.raw_history.len() - 65536;
+                                // Unlimited history buffer (prevent arbitrary truncation up to 100MB)
+                                if session.raw_history.len() > 104_857_600 {
+                                    let mut cut = session.raw_history.len() - 104_857_600;
                                     while cut < session.raw_history.len() && !session.raw_history.is_char_boundary(cut) {
                                         cut += 1;
                                     }
@@ -428,7 +429,7 @@ impl SshManager {
                                 }
                                 for line in text.lines() {
                                     session.ring_buffer.push(line.to_string());
-                                    if session.ring_buffer.len() > 100 {
+                                    if session.ring_buffer.len() > 1000 {
                                         session.ring_buffer.remove(0);
                                     }
                                 }

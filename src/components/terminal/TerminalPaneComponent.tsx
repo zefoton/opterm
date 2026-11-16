@@ -141,7 +141,7 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
       letterSpacing: 0,
       cursorStyle: settings.cursorStyle || 'block',
       cursorBlink: settings.cursorBlink ?? true,
-      scrollback: settings.scrollbackLimit || 5000,
+      scrollback: settings.scrollbackLimit === 0 ? 1000000 : (settings.scrollbackLimit || 500000),
       allowProposedApi: true,
       convertEol: false,
       customGlyphs: true,
