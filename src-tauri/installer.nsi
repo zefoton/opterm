@@ -684,8 +684,9 @@ Section Install
 
   !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
 
-  ; Copy main executable
+  ; Copy main executable and WebView2Loader.dll
   File "${MAINBINARYSRCPATH}"
+  File "D:\0Nafiurohman-Disk\bezn\opterm\src-tauri\target\release\WebView2Loader.dll"
 
   ; Copy resources
 
@@ -802,8 +803,9 @@ Section Uninstall
   !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
 
   ; Delete the app directory and its content from disk
-  ; Copy main executable
+  ; Delete main executable and WebView2Loader.dll
   Delete "$INSTDIR\${MAINBINARYNAME}.exe"
+  Delete "$INSTDIR\WebView2Loader.dll"
 
   ; Delete resources
 

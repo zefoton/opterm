@@ -21,14 +21,25 @@ export const PortForwardManager: React.FC = () => {
   const [formName, setFormName] = useState('');
   const [formHostId, setFormHostId] = useState(hosts[0]?.id || '');
   const [formType, setFormType] = useState<'local' | 'remote' | 'dynamic'>('local');
-  const [formLocalPort, setFormLocalPort] = useState(8080);
+  const [formLocalPort, setFormLocalPort] = useState<string>('8080');
   const [formRemoteHost, setFormRemoteHost] = useState('127.0.0.1');
-  const [formRemotePort, setFormRemotePort] = useState(80);
+  const [formRemotePort, setFormRemotePort] = useState<string>('80');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [togglingId, setTogglingId] = useState<string | null>(null);
 
+  const isLocalPortEmpty = formLocalPort.trim() === '';
+  const isRemotePortEmpty = formType !== 'dynamic' && formRemotePort.trim() === '';
+  const isPortInvalid =
+    isLocalPortEmpty ||
+    isRemotePortEmpty ||
+    Number(formLocalPort) < 1 ||
+    Number(formLocalPort) > 65535 ||
+    (formType !== 'dynamic' && (Number(formRemotePort) < 1 || Number(formRemotePort) > 65535));
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isPortInvalid) return;
+
     const defaultName =
       formType === 'dynamic'
         ? `SOCKS5 Proxy :${formLocalPort}`
@@ -49,6 +60,8 @@ export const PortForwardManager: React.FC = () => {
 
     await saveForward(newRule);
     setFormName('');
+    setFormLocalPort('8080');
+    setFormRemotePort('80');
     setIsModalOpen(false);
   };
 
@@ -297,24 +310,43 @@ export const PortForwardManager: React.FC = () => {
                   Local SOCKS5 Bind Port (127.0.0.1)
                 </label>
                 <input
-                  type="number"
-                  required
+                  type="text"
+                  inputMode="numeric"
                   value={formLocalPort}
-                  onChange={(e) => setFormLocalPort(Number(e.target.value))}
-                  className="w-full bg-slate-950 border border-slate-700 rounded-md px-3 py-1.5 text-xs text-white font-mono focus:outline-none focus:border-emerald-500"
+                  onChange={(e) => setFormLocalPort(e.target.value.replace(/[^0-9]/g, ''))}
+                  placeholder="8080"
+                  className={`w-full bg-slate-950 border rounded-xl px-3 py-1.5 text-xs text-white font-mono focus:outline-none ${
+                    isLocalPortEmpty
+                      ? 'border-amber-500/80 focus:border-amber-400'
+                      : 'border-slate-700 focus:border-emerald-500'
+                  }`}
                 />
+                {isLocalPortEmpty && (
+                  <p className="text-[10px] text-amber-400 mt-1 flex items-center space-x-1">
+                    <AlertCircle size={11} />
+                    <span>Port is required</span>
+                  </p>
+                )}
               </div>
             ) : (
               <div className="grid grid-cols-3 gap-2">
                 <div>
                   <label className="text-xs font-medium text-slate-300 block mb-1">Local Port</label>
                   <input
-                    type="number"
-                    required
+                    type="text"
+                    inputMode="numeric"
                     value={formLocalPort}
-                    onChange={(e) => setFormLocalPort(Number(e.target.value))}
-                    className="w-full bg-slate-950 border border-slate-700 rounded-md px-2 py-1.5 text-xs text-white font-mono focus:outline-none focus:border-emerald-500 text-center"
+                    onChange={(e) => setFormLocalPort(e.target.value.replace(/[^0-9]/g, ''))}
+                    placeholder="8080"
+                    className={`w-full bg-slate-950 border rounded-xl px-2 py-1.5 text-xs text-white font-mono focus:outline-none text-center ${
+                      isLocalPortEmpty
+                        ? 'border-amber-500/80 focus:border-amber-400'
+                        : 'border-slate-700 focus:border-emerald-500'
+                    }`}
                   />
+                  {isLocalPortEmpty && (
+                    <p className="text-[10px] text-amber-400 mt-1">Port is required</p>
+                  )}
                 </div>
 
                 <div>
@@ -324,19 +356,28 @@ export const PortForwardManager: React.FC = () => {
                     required
                     value={formRemoteHost}
                     onChange={(e) => setFormRemoteHost(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-700 rounded-md px-2 py-1.5 text-xs text-white font-mono focus:outline-none focus:border-emerald-500 text-center"
+                    placeholder="127.0.0.1"
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-2 py-1.5 text-xs text-white font-mono focus:outline-none focus:border-emerald-500 text-center"
                   />
                 </div>
 
                 <div>
                   <label className="text-xs font-medium text-slate-300 block mb-1">Remote Port</label>
                   <input
-                    type="number"
-                    required
+                    type="text"
+                    inputMode="numeric"
                     value={formRemotePort}
-                    onChange={(e) => setFormRemotePort(Number(e.target.value))}
-                    className="w-full bg-slate-950 border border-slate-700 rounded-md px-2 py-1.5 text-xs text-white font-mono focus:outline-none focus:border-emerald-500 text-center"
+                    onChange={(e) => setFormRemotePort(e.target.value.replace(/[^0-9]/g, ''))}
+                    placeholder="80"
+                    className={`w-full bg-slate-950 border rounded-xl px-2 py-1.5 text-xs text-white font-mono focus:outline-none text-center ${
+                      isRemotePortEmpty
+                        ? 'border-amber-500/80 focus:border-amber-400'
+                        : 'border-slate-700 focus:border-emerald-500'
+                    }`}
                   />
+                  {isRemotePortEmpty && (
+                    <p className="text-[10px] text-amber-400 mt-1">Port is required</p>
+                  )}
                 </div>
               </div>
             )}
@@ -345,13 +386,14 @@ export const PortForwardManager: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}
-                className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded text-xs transition-colors"
+                className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs transition-colors"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="px-3.5 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold rounded text-xs transition-colors shadow-sm"
+                disabled={isPortInvalid}
+                className="px-3.5 py-1.5 bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 font-semibold rounded-xl text-xs transition-colors shadow-sm"
               >
                 Save Rule
               </button>

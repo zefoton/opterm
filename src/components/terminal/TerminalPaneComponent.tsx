@@ -15,6 +15,7 @@ import {
   EyeOff,
   ShieldAlert,
   Edit3,
+  Plug,
 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { useAiStore } from '../../store/useAiStore';
@@ -54,6 +55,8 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
 
   const [statusText, setStatusText] = useState<'connecting' | 'connected' | 'disconnected'>('connecting');
   const [reconnectNonce, setReconnectNonce] = useState(0);
+  const [showLogs, setShowLogs] = useState(false);
+  const [connLogs, setConnLogs] = useState<string[]>([]);
 
   // Terminal Font Zoom state & handlers
   const [zoomFeedback, setZoomFeedback] = useState<string | null>(null);
@@ -244,6 +247,10 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
 
     const initSession = async () => {
       setStatusText('connecting');
+      setConnLogs([
+        `[OpTerm] Initializing ${isLocalHost ? 'local shell' : 'SSH PTY'} session...`,
+        ...(host && !isLocalHost ? [`[OpTerm] Target: ${host.username}@${host.hostname}:${host.port}`] : []),
+      ]);
 
       // Wait for layout paint via requestAnimationFrame so containerRef has exact pixel width/height
       await new Promise<void>((resolve) => {
@@ -575,21 +582,83 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
           style={{ backgroundColor: getTerminalTheme(settings.theme).background }}
         />
 
-        {/* In-Terminal Connecting Overlay */}
+        {/* In-Terminal Connecting Overlay (Scoped strictly inside terminal container) */}
         {statusText === 'connecting' && (
-          <div className="absolute inset-0 bg-slate-950/65 backdrop-blur-[2px] flex items-center justify-center p-4 z-20 pointer-events-auto animate-in fade-in duration-150">
-            <div className="flex flex-col items-center space-y-3 bg-slate-900/95 border border-slate-800 rounded-2xl px-6 py-5 shadow-2xl">
-              <div className="relative flex items-center justify-center">
-                <span className="w-4 h-4 rounded-full bg-amber-400 animate-ping opacity-75" />
-                <span className="absolute w-2.5 h-2.5 rounded-full bg-amber-400" />
+          <div className="absolute inset-0 bg-[#0B0F1A] flex flex-col items-center justify-center p-6 z-20 pointer-events-auto animate-in fade-in duration-150 select-none">
+            <div className="w-full max-w-md space-y-6">
+              {/* Top Row: OS Icon + Host Info + Show logs */}
+              <div className="flex items-center justify-between gap-4">
+                <div className="flex items-center space-x-3.5 min-w-0">
+                  <div className="w-11 h-11 rounded-xl bg-slate-900 border border-slate-800/80 flex items-center justify-center shrink-0 shadow-inner">
+                    <OsDistroIcon
+                      distro={isLocalHost ? 'local' : host?.osDistro || 'linux'}
+                      size={28}
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-white truncate">{hostName}</p>
+                    <p className="text-xs font-mono text-slate-400 truncate mt-0.5">
+                      {host && !isLocalHost
+                        ? `SSH ${host.hostname}:${host.port}`
+                        : 'Local Shell Session'}
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setShowLogs((v) => !v);
+                  }}
+                  className="px-3.5 py-2 bg-slate-800/90 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-xl border border-slate-700/60 transition-colors cursor-pointer shrink-0"
+                >
+                  {showLogs ? 'Hide logs' : 'Show logs'}
+                </button>
               </div>
-              <div className="text-center">
-                <p className="text-xs font-semibold text-white">Connecting to {hostName}...</p>
-                {host && !isLocalHost && (
-                  <p className="text-[11px] font-mono text-slate-400 mt-1">
-                    {host.username}@{host.hostname}:{host.port}
-                  </p>
-                )}
+
+              {/* Middle Row: Progress Track */}
+              <div className="flex items-center w-full py-1">
+                <div className="relative w-9 h-9 rounded-full bg-blue-600/15 flex items-center justify-center shrink-0">
+                  <div className="absolute inset-0 rounded-full border-2 border-blue-500/20 border-t-blue-500 animate-spin" />
+                  <div className="w-6 h-6 rounded-full bg-blue-600 flex items-center justify-center text-white shadow-lg shadow-blue-500/30">
+                    <Plug className="w-3.5 h-3.5" />
+                  </div>
+                </div>
+
+                <div className="flex-1 h-[2px] bg-slate-700/80 relative overflow-hidden">
+                  <div className="absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-blue-400 to-transparent animate-pulse" />
+                </div>
+
+                <div className="w-8 h-8 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-300 text-[10px] font-mono font-bold shrink-0">
+                  &gt;_
+                </div>
+              </div>
+
+              {/* Expandable Connection Logs */}
+              {showLogs && (
+                <div className="bg-slate-950 border border-slate-800 rounded-xl p-3 max-h-36 overflow-y-auto font-mono text-[11px] text-slate-300 space-y-1 select-text">
+                  {connLogs.map((line, idx) => (
+                    <div key={idx} className="break-all">
+                      {line}
+                    </div>
+                  ))}
+                  <div className="text-slate-500 animate-pulse">Waiting for remote SSH handshake...</div>
+                </div>
+              )}
+
+              {/* Bottom-Left Close Button */}
+              <div className="flex items-center">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    closePane(paneId);
+                  }}
+                  className="px-4 py-2 bg-slate-800/90 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-xl border border-slate-700/60 transition-colors cursor-pointer"
+                >
+                  Close
+                </button>
               </div>
             </div>
           </div>
