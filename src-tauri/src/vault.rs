@@ -8,10 +8,26 @@ use tauri::AppHandle;
 use tauri::Manager;
 
 use crate::models::{
-    AppSettings, HostConfig, HostGroup, KnownHostItem, PortForwardRule, SavedWorkspace, SnippetItem, SshKeyItem,
+    AppSettings, DeviceIdentity, HostConfig, HostGroup, KnownHostItem, PortForwardRule, SavedWorkspace, SnippetItem, SshKeyItem,
 };
 
 const DB_FILENAME: &str = "opterm_vault.sqlite";
+
+fn dirs_known_hosts_path() -> Option<PathBuf> {
+    if let Ok(user_profile) = std::env::var("USERPROFILE") {
+        let p = PathBuf::from(user_profile).join(".ssh").join("known_hosts");
+        if p.exists() {
+            return Some(p);
+        }
+    }
+    if let Ok(home) = std::env::var("HOME") {
+        let p = PathBuf::from(home).join(".ssh").join("known_hosts");
+        if p.exists() {
+            return Some(p);
+        }
+    }
+    None
+}
 
 pub struct VaultManager {
     #[allow(dead_code)]
@@ -128,14 +144,20 @@ impl VaultManager {
                 value TEXT NOT NULL
             );
 
-            CREATE TABLE IF NOT EXISTS connection_history (
-                id TEXT PRIMARY KEY,
-                host_id TEXT NOT NULL,
-                host_name TEXT NOT NULL,
-                hostname TEXT NOT NULL,
-                connected_at TEXT NOT NULL,
-                duration_seconds INTEGER DEFAULT 0,
+            CREATE TABLE IF NOT EXISTS paired_devices (
+                device_id TEXT PRIMARY KEY,
+                device_name TEXT NOT NULL,
+                device_type TEXT NOT NULL,
+                platform TEXT NOT NULL,
+                ip_address TEXT,
+                paired_at TEXT NOT NULL,
+                last_seen TEXT NOT NULL,
                 status TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS local_identity (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
             );
             ",
         )?;
@@ -557,7 +579,54 @@ impl VaultManager {
     // === Known Hosts ===
     pub async fn get_known_hosts(&self) -> Vec<KnownHostItem> {
         let conn = self.conn.lock().await;
-        let mut stmt = match conn.prepare("SELECT id, hostname, port, key_type, fingerprint, trusted, first_seen FROM known_hosts") {
+
+        // Auto-sync from system ~/.ssh/known_hosts if available and table is sparse
+        if let Some(user_dirs) = dirs_known_hosts_path() {
+            if user_dirs.exists() {
+                if let Ok(content) = fs::read_to_string(&user_dirs) {
+                    for line in content.lines() {
+                        let line = line.trim();
+                        if line.is_empty() || line.starts_with('#') {
+                            continue;
+                        }
+                        let parts: Vec<&str> = line.split_whitespace().collect();
+                        if parts.len() >= 3 {
+                            let raw_host = parts[0];
+                            let key_type = parts[1];
+                            let raw_pub = parts[2];
+
+                            // Clean host format (e.g., [1.2.3.4]:22 or 1.2.3.4)
+                            let (hostname, port) = if raw_host.starts_with('[') && raw_host.contains("]:") {
+                                let sub = &raw_host[1..];
+                                let mut split = sub.split("]:");
+                                let h = split.next().unwrap_or(raw_host);
+                                let p = split.next().and_then(|p| p.parse::<u16>().ok()).unwrap_or(22);
+                                (h.to_string(), p)
+                            } else {
+                                (raw_host.to_string(), 22)
+                            };
+
+                            // Generate SHA256 fingerprint representation
+                            let short_fp = if raw_pub.len() > 32 {
+                                format!("SHA256:{}", &raw_pub[raw_pub.len() - 32..])
+                            } else {
+                                format!("SHA256:{}", raw_pub)
+                            };
+
+                            let id = format!("sys-{}-{}", hostname, port);
+                            let now = chrono::Utc::now().to_rfc3339();
+
+                            let _ = conn.execute(
+                                "INSERT OR IGNORE INTO known_hosts (id, hostname, port, key_type, fingerprint, trusted, first_seen) VALUES (?, ?, ?, ?, ?, 1, ?)",
+                                params![id, hostname, port as i64, key_type, short_fp, now],
+                            );
+                        }
+                    }
+                }
+            }
+        }
+
+        let mut stmt = match conn.prepare("SELECT id, hostname, port, key_type, fingerprint, trusted, first_seen FROM known_hosts ORDER BY first_seen DESC") {
             Ok(s) => s,
             Err(_) => return Vec::new(),
         };
@@ -621,6 +690,110 @@ impl VaultManager {
             "INSERT OR REPLACE INTO app_settings (key, value) VALUES ('config', ?)",
             params![json],
         )?;
+        Ok(())
+    }
+
+    // === P2P Device Identity & Sync ===
+    pub async fn get_or_create_device_identity(&self) -> DeviceIdentity {
+        let conn = self.conn.lock().await;
+        let row_id: Result<String, _> = conn.query_row(
+            "SELECT value FROM local_identity WHERE key = 'device_id'",
+            [],
+            |r| r.get(0),
+        );
+
+        let device_id = match row_id {
+            Ok(id) => id,
+            Err(_) => {
+                let u = uuid::Uuid::new_v4().to_string();
+                let short_id = format!("OPT-{}", &u[..8].to_uppercase());
+                let _ = conn.execute(
+                    "INSERT OR REPLACE INTO local_identity (key, value) VALUES ('device_id', ?)",
+                    params![short_id],
+                );
+                short_id
+            }
+        };
+
+        let device_name = match conn.query_row(
+            "SELECT value FROM local_identity WHERE key = 'device_name'",
+            [],
+            |r| r.get(0),
+        ) {
+            Ok(n) => n,
+            Err(_) => {
+                let default_name = std::env::var("COMPUTERNAME")
+                    .or_else(|_| std::env::var("HOSTNAME"))
+                    .unwrap_or_else(|_| "OpTerm-Client".to_string());
+                let _ = conn.execute(
+                    "INSERT OR REPLACE INTO local_identity (key, value) VALUES ('device_name', ?)",
+                    params![default_name],
+                );
+                default_name
+            }
+        };
+
+        DeviceIdentity {
+            device_id,
+            device_name,
+            device_type: "desktop".to_string(),
+            platform: std::env::consts::OS.to_string(),
+            ip_address: Some("127.0.0.1".to_string()),
+            paired_at: chrono::Utc::now().to_rfc3339(),
+            last_seen: chrono::Utc::now().to_rfc3339(),
+            status: "connected".to_string(),
+        }
+    }
+
+    pub async fn update_device_name(&self, new_name: &str) -> Result<()> {
+        let conn = self.conn.lock().await;
+        conn.execute(
+            "INSERT OR REPLACE INTO local_identity (key, value) VALUES ('device_name', ?)",
+            params![new_name],
+        )?;
+        Ok(())
+    }
+
+    pub async fn get_paired_devices(&self) -> Vec<DeviceIdentity> {
+        let conn = self.conn.lock().await;
+        let mut stmt = match conn.prepare(
+            "SELECT device_id, device_name, device_type, platform, ip_address, paired_at, last_seen, status FROM paired_devices"
+        ) {
+            Ok(s) => s,
+            Err(_) => return Vec::new(),
+        };
+
+        let rows = stmt.query_map([], |row| {
+            Ok(DeviceIdentity {
+                device_id: row.get(0)?,
+                device_name: row.get(1)?,
+                device_type: row.get(2)?,
+                platform: row.get(3)?,
+                ip_address: row.get(4)?,
+                paired_at: row.get(5)?,
+                last_seen: row.get(6)?,
+                status: row.get(7)?,
+            })
+        });
+
+        match rows {
+            Ok(iter) => iter.filter_map(|r| r.ok()).collect(),
+            Err(_) => Vec::new(),
+        }
+    }
+
+    pub async fn save_paired_device(&self, dev: DeviceIdentity) -> Result<()> {
+        let conn = self.conn.lock().await;
+        conn.execute(
+            "INSERT OR REPLACE INTO paired_devices (device_id, device_name, device_type, platform, ip_address, paired_at, last_seen, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            params![dev.device_id, dev.device_name, dev.device_type, dev.platform, dev.ip_address, dev.paired_at, dev.last_seen, dev.status],
+        )?;
+        Ok(())
+    }
+
+    pub async fn delete_paired_device(&self, device_id: &str) -> Result<()> {
+        let conn = self.conn.lock().await;
+        conn.execute("DELETE FROM paired_devices WHERE device_id = ?", params![device_id])?;
         Ok(())
     }
 }

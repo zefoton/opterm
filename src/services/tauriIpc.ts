@@ -5,6 +5,7 @@ import {
   SnippetItem,
   PortForwardRule,
   KnownHostItem,
+  DeviceIdentity,
   AppSettings,
   AttachedPaneBuffer,
   SftpItem,
@@ -368,6 +369,68 @@ export const TauriIpcService = {
       return invoke('set_onboarded', { onboarded });
     }
     storageSet('is_onboarded', onboarded);
+  },
+
+  // === P2P Device Identity & Sync Commands ===
+  async getDeviceIdentity(): Promise<DeviceIdentity> {
+    if (isTauriEnv()) {
+      const { invoke } = await import('@tauri-apps/api/core');
+      return invoke<DeviceIdentity>('get_device_identity');
+    }
+    return {
+      deviceId: 'OPT-WEB-DEMO',
+      deviceName: 'Browser-Client',
+      deviceType: 'desktop',
+      platform: 'windows',
+      ipAddress: '127.0.0.1',
+      pairedAt: new Date().toISOString(),
+      lastSeen: new Date().toISOString(),
+      status: 'connected',
+    };
+  },
+
+  async updateDeviceName(newName: string): Promise<void> {
+    if (isTauriEnv()) {
+      const { invoke } = await import('@tauri-apps/api/core');
+      return invoke('update_device_name', { newName });
+    }
+  },
+
+  async getPairedDevices(): Promise<DeviceIdentity[]> {
+    if (isTauriEnv()) {
+      const { invoke } = await import('@tauri-apps/api/core');
+      return invoke<DeviceIdentity[]>('get_paired_devices');
+    }
+    return storageGet<DeviceIdentity[]>('paired_devices', []);
+  },
+
+  async savePairedDevice(device: DeviceIdentity): Promise<void> {
+    if (isTauriEnv()) {
+      const { invoke } = await import('@tauri-apps/api/core');
+      return invoke('save_paired_device', { device });
+    }
+    const list = storageGet<DeviceIdentity[]>('paired_devices', []);
+    const idx = list.findIndex((d) => d.deviceId === device.deviceId);
+    if (idx >= 0) list[idx] = device;
+    else list.push(device);
+    storageSet('paired_devices', list);
+  },
+
+  async deletePairedDevice(deviceId: string): Promise<void> {
+    if (isTauriEnv()) {
+      const { invoke } = await import('@tauri-apps/api/core');
+      return invoke('delete_paired_device', { deviceId });
+    }
+    const list = storageGet<DeviceIdentity[]>('paired_devices', []);
+    storageSet('paired_devices', list.filter((d) => d.deviceId !== deviceId));
+  },
+
+  async generateSyncOtp(): Promise<string> {
+    if (isTauriEnv()) {
+      const { invoke } = await import('@tauri-apps/api/core');
+      return invoke<string>('generate_sync_otp');
+    }
+    return Math.floor(100000 + Math.random() * 900000).toString();
   },
 
   // === Terminal & SSH Commands ===

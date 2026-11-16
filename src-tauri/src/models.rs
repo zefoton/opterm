@@ -108,6 +108,35 @@ pub struct SavedWorkspace {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DeviceIdentity {
+    #[serde(rename = "deviceId")]
+    pub device_id: String,
+    #[serde(rename = "deviceName")]
+    pub device_name: String,
+    #[serde(rename = "deviceType")]
+    pub device_type: String, // "desktop" | "mobile" | "laptop"
+    #[serde(rename = "platform")]
+    pub platform: String,    // "windows" | "linux" | "macos" | "android" | "ios"
+    #[serde(rename = "ipAddress")]
+    pub ip_address: Option<String>,
+    #[serde(rename = "pairedAt")]
+    pub paired_at: String,
+    #[serde(rename = "lastSeen")]
+    pub last_seen: String,
+    pub status: String,      // "connected" | "disconnected" | "syncing"
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SyncHandshakeRequest {
+    #[serde(rename = "senderDeviceId")]
+    pub sender_device_id: String,
+    #[serde(rename = "senderDeviceName")]
+    pub sender_device_name: String,
+    #[serde(rename = "otpCode")]
+    pub otp_code: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppSettings {
     #[serde(rename = "aiProvider")]
     pub ai_provider: String, // "openai" | "gemini" | "anthropic" | "openrouter" | "custom"

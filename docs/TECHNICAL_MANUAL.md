@@ -69,14 +69,40 @@ When opening an SSH connection:
    - Provides fields to immediately retype/update the password or pick an alternate SSH key from Keychain.
    - A single click on **Retry & Save** persists the updated credentials to the SQLite Vault and instantly re-initiates the SSH handshake without forcing the user to close the tab or leave the active workspace.
 
-### 3.3 Known Hosts Anti-MITM Verification
-- Every remote server's cryptographic public key fingerprint is recorded in the SQLite `known_hosts` table.
+### 3.3 Known Hosts Anti-MITM Verification & System Sync
+- Every remote server's cryptographic public key fingerprint is stored in the SQLite `known_hosts` table.
+- **Automatic System Sync**: To prevent empty lists when connecting to hosts already trusted by the system OpenSSH client, OpTerm scans and parses `%USERPROFILE%\.ssh\known_hosts` (Windows) and `~/.ssh/known_hosts` (Linux/macOS) into OpTerm's encrypted SQLite table upon initialization and inspection.
 - When an unknown server is encountered, OpTerm displays an in-terminal fingerprint verification prompt requiring explicit user authorization (**Trust & Save Host Key**).
-- A dedicated **Known Hosts Manager** allows inspection and one-click deletion of saved fingerprints if remote servers are decommissioned or reinstalled.
+- A dedicated **Known Hosts Manager** allows inspection and one-click deletion of saved fingerprints.
 
 ---
 
-## 4. SSH Port Forwarding Engine
+## 4. P2P Local LAN Synchronization Architecture
+
+OpTerm provides a decentralized, local-first synchronization mechanism for seamless data transfer between devices on the same local network without cloud dependency:
+
+### 4.1 Device Identity & Cryptographic ID
+- Every device generates and maintains a unique local identity stored in the SQLite table `local_identity`:
+  - **Device ID**: Cryptographically random unique identifier prefixed with `OPT-` (e.g. `OPT-A8E2B1F4`).
+  - **Device Name**: Automatically seeded from the workstation OS hostname and customizable by the user.
+  - **Platform & OS Type**: Categorized as `desktop` or `mobile` with OS detection (`windows`, `linux`, `macos`, `android`, `ios`).
+
+### 4.2 Local Pairing & OTP Handshake Flow
+1. **Device Discovery & Connection Request**:
+   - Desktop instances expose a lightweight local synchronization endpoint.
+   - Mobile devices can scan a connection QR code containing the local server address and handshake token.
+2. **One-Time Password (OTP) Verification**:
+   - The initiating device displays an ephemeral 6-digit numeric OTP generated securely via `rand::thread_rng()`.
+   - The recipient confirms or enters the OTP.
+3. **User Authorization & Acceptance**:
+   - The host device receives a connection request notification showing the requester's Device Name, IP, and OTP.
+   - Explicit user action (**Accept** or **Decline**) is required before any payload is transferred.
+4. **Git-Like Conflict Resolution**:
+   - When synchronizing host entries and keychains between paired devices, timestamped conflict detection is enforced with explicit overwrite/merge options.
+
+---
+
+## 5. SSH Port Forwarding Engine
 
 OpTerm provides three bidirectional tunnel architectures:
 1. **Local Port Forwarding (`-L`)**: Binds a local workstation port (`127.0.0.1:<local_port>`) and securely routes traffic to `<remote_host>:<remote_port>` through the intermediary SSH server.
@@ -120,12 +146,30 @@ node --test tests/*.test.mjs
 npm.cmd run build
 ```
 
-### 6.4 Production Installer Compilation
+### 6.4 Multi-Platform Packaging
+
+#### Windows (NSIS Installer & Portable Executable)
 ```powershell
 npx.cmd tauri build --bundles nsis
 ```
-- **Output Setup Installer**: `src-tauri/target/release/bundle/nsis/OpTerm_1.2.0_x64-setup.exe`
-- **Output Standalone Binary**: `src-tauri/target/release/opterm.exe`
+- **Installer**: `src-tauri/target/release/bundle/nsis/OpTerm_1.2.0_x64-setup.exe`
+- **Portable**: `src-tauri/target/release/opterm.exe`
+
+#### Linux (Debian Package & AppImage via WSL2 / Ubuntu)
+Dependencies: `libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev build-essential`
+```bash
+cargo tauri build --bundles deb,appimage
+```
+- **Debian Package**: `src-tauri/target/release/bundle/deb/opterm_1.2.0_amd64.deb`
+- **AppImage**: `src-tauri/target/release/bundle/appimage/opterm_1.2.0_amd64.AppImage`
+
+#### Android (APK & AAB via Tauri CLI Mobile)
+Prerequisites: Android Studio, Android SDK Platform 34+, NDK (r25c+), and Java JDK 17+.
+```bash
+npx tauri android init
+npx tauri android build --apk
+```
+- **Universal APK**: `src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk`
 
 ---
 

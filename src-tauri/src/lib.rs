@@ -10,7 +10,7 @@ use std::sync::Arc;
 use tauri::{Manager, State};
 
 use crate::models::{
-    AppSettings, AttachedPaneBuffer, DnsRecordResult, HostConfig, HostGroup, KnownHostItem,
+    AppSettings, AttachedPaneBuffer, DeviceIdentity, DnsRecordResult, HostConfig, HostGroup, KnownHostItem,
     PortForwardRule, PortScanResult, SavedWorkspace, SftpItem, SnippetItem, SshKeyItem,
 };
 use crate::vault::VaultManager;
@@ -312,6 +312,40 @@ async fn is_onboarded(state: State<'_, AppServices>) -> Result<bool, String> {
 #[tauri::command]
 async fn set_onboarded(onboarded: bool, state: State<'_, AppServices>) -> Result<(), String> {
     state.vault.set_onboarded(onboarded).await.map_err(|e| e.to_string())
+}
+
+// === P2P Device Identity & Sync Commands ===
+#[tauri::command]
+async fn get_device_identity(state: State<'_, AppServices>) -> Result<DeviceIdentity, String> {
+    Ok(state.vault.get_or_create_device_identity().await)
+}
+
+#[tauri::command]
+async fn update_device_name(new_name: String, state: State<'_, AppServices>) -> Result<(), String> {
+    state.vault.update_device_name(&new_name).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn get_paired_devices(state: State<'_, AppServices>) -> Result<Vec<DeviceIdentity>, String> {
+    Ok(state.vault.get_paired_devices().await)
+}
+
+#[tauri::command]
+async fn save_paired_device(device: DeviceIdentity, state: State<'_, AppServices>) -> Result<(), String> {
+    state.vault.save_paired_device(device).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn delete_paired_device(device_id: String, state: State<'_, AppServices>) -> Result<(), String> {
+    state.vault.delete_paired_device(&device_id).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn generate_sync_otp() -> Result<String, String> {
+    use rand::Rng;
+    let mut rng = rand::thread_rng();
+    let code: u32 = rng.gen_range(100_000..999_999);
+    Ok(code.to_string())
 }
 
 // === SSH & PTY Commands ===
@@ -680,6 +714,12 @@ pub fn run() {
             save_settings,
             is_onboarded,
             set_onboarded,
+            get_device_identity,
+            update_device_name,
+            get_paired_devices,
+            save_paired_device,
+            delete_paired_device,
+            generate_sync_otp,
             open_ssh_session,
             write_pty,
             resize_pty,

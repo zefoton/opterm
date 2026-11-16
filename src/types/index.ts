@@ -208,6 +208,17 @@ export interface AiMessage {
   actionCards?: AiActionCard[];
 }
 
+export interface DeviceIdentity {
+  deviceId: string;
+  deviceName: string;
+  deviceType: 'desktop' | 'mobile' | 'laptop';
+  platform: 'windows' | 'linux' | 'macos' | 'android' | 'ios';
+  ipAddress?: string;
+  pairedAt: string;
+  lastSeen: string;
+  status: 'connected' | 'disconnected' | 'syncing';
+}
+
 export type AppView =
   | 'hosts'
   | 'workspaces'
@@ -217,4 +228,5 @@ export type AppView =
   | 'forwards'
   | 'snippets'
   | 'net_tools'
-  | 'known_hosts';
+  | 'known_hosts'
+  | 'devices';

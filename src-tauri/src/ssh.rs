@@ -441,9 +441,25 @@ impl SshManager {
                                 || lower.contains("kex_exchange_identification")
                                 || lower.contains("ssh: connect to host")
                                 || lower.contains("load key");
-                            if !is_ssh_err && !text.trim().is_empty() {
-                                has_confirmed_connected = true;
-                                let _ = app_handle_out.emit(&format!("pty-status-{}", pane_id_out), "connected");
+                            if is_ssh_err {
+                                let _ = app_handle_out.emit(&format!("pty-status-{}", pane_id_out), "error");
+                            } else {
+                                // Wait until authentic prompt or substantial shell output arrives
+                                // Check for common shell prompt terminators ($, #, %, >, @) or banner text
+                                let trimmed = text.trim();
+                                let has_prompt = trimmed.ends_with('$')
+                                    || trimmed.ends_with('#')
+                                    || trimmed.ends_with('%')
+                                    || trimmed.ends_with('>')
+                                    || trimmed.contains('@')
+                                    || trimmed.contains("Last login:")
+                                    || trimmed.contains("Welcome to")
+                                    || trimmed.contains("Linux");
+
+                                if has_prompt && !trimmed.is_empty() {
+                                    has_confirmed_connected = true;
+                                    let _ = app_handle_out.emit(&format!("pty-status-{}", pane_id_out), "connected");
+                                }
                             }
                         }
                     }
