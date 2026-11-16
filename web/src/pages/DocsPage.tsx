@@ -38,9 +38,9 @@ export const DocsPage: React.FC<DocsPageProps> = ({ slug, navigate }) => {
 
   return (
     <main className="flex-1 bg-[#06090e]">
-      <div className="max-w-7xl mx-auto flex flex-col md:flex-row min-h-[calc(100vh-8rem)]">
-        {/* Left Docs Sidebar */}
-        <aside className="w-full md:w-72 shrink-0 border-b md:border-b-0 md:border-r border-slate-800 bg-slate-950/60 p-5 space-y-5">
+      <div className="max-w-7xl mx-auto flex flex-col md:flex-row min-h-[calc(100vh-3.5rem)]">
+        {/* Left Docs Sidebar (sticky with independent scroll on desktop) */}
+        <aside className="w-full md:w-72 shrink-0 border-b md:border-b-0 md:border-r border-slate-800 bg-slate-950/60 p-5 space-y-5 md:sticky md:top-14 md:h-[calc(100vh-3.5rem)] md:overflow-y-auto">
           <div className="relative">
             <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-slate-500" />
             <input

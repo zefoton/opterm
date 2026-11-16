@@ -1,19 +1,15 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   Download,
   BookOpen,
-  Terminal,
-  Gauge,
-  Archive,
+  Monitor,
   Server,
+  Smartphone,
+  Shield,
+  ArrowRight,
+  Archive,
+  Gauge,
   FolderGit2,
-  KeyRound,
-  ShieldCheck,
-  MonitorSmartphone,
-  Minus,
-  Square,
-  X,
-  Lock,
 } from 'lucide-react';
 
 interface HomePageProps {
@@ -21,12 +17,39 @@ interface HomePageProps {
 }
 
 export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
-  const [previewTab, setPreviewTab] = useState<'terminal' | 'speedtest' | 'backup'>('terminal');
+  const highlights = [
+    {
+      icon: Shield,
+      title: 'Zero-Knowledge Local Vault',
+      desc: 'All hosts, SSH keys, and fingerprints remain encrypted locally in SQLite with zero telemetry.',
+    },
+    {
+      icon: Archive,
+      title: 'Encrypted .tar.gz Backup',
+      desc: 'Export and restore your complete workspace sealed with Argon2id + AES-256-GCM.',
+    },
+    {
+      icon: Gauge,
+      title: 'SSH Server Speedtest',
+      desc: 'Measure live Download, Upload, Latency, Jitter, and Packet Loss directly to registered servers.',
+    },
+    {
+      icon: FolderGit2,
+      title: 'Dual-Pane SFTP & Port Tunnels',
+      desc: 'Transfer files across local and remote hosts and manage -L, -R, and SOCKS5 tunnels.',
+    },
+  ];
+
+  const platforms = [
+    { icon: Monitor, name: 'Windows', detail: 'x64 NSIS Installer (.exe)' },
+    { icon: Server, name: 'Linux', detail: 'Debian (.deb) & AppImage' },
+    { icon: Smartphone, name: 'Android', detail: 'Signed ARM64 (.apk)' },
+  ];
 
   return (
     <main className="flex-1 bg-[#06090e] bg-arch-grid">
-      {/* Hero Section: Strictly Title + Download & Documentation */}
-      <section className="max-w-4xl mx-auto px-6 pt-24 pb-16 text-center space-y-8 animate-fade-up">
+      {/* Hero Section */}
+      <section className="max-w-4xl mx-auto px-6 pt-28 pb-24 text-center space-y-8 animate-fade-up">
         <h1 className="text-4xl sm:text-6xl font-bold text-white tracking-tight leading-[1.12]">
           The Modern SSH Client for Simple Operations
         </h1>
@@ -52,195 +75,68 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
         </div>
       </section>
 
-      {/* Authentic Interactive OpTerm Workspace Stage */}
-      <section className="max-w-5xl mx-auto px-4 sm:px-6 pb-24 animate-fade-up-delay">
-        <div
-          data-ui="opterm-workspace"
-          className="rounded-2xl border border-slate-800 bg-[#0b0f17] overflow-hidden shadow-2xl shadow-black/70"
-        >
-          {/* Authentic OpTerm TitleBar */}
-          <div className="h-10 bg-slate-950 border-b border-slate-800/90 px-3 flex items-center justify-between select-none">
-            <div className="flex items-center space-x-3">
-              <div className="flex items-center space-x-2">
-                <img src="/logo.png" alt="OpTerm" className="w-4 h-4 object-contain" />
-                <span className="text-xs font-bold text-white tracking-wide">OpTerm</span>
-              </div>
+      {/* Platforms Strip */}
+      <section className="border-y border-slate-800/80 bg-slate-950/60 py-10 px-6 animate-fade-up-delay">
+        <div className="max-w-5xl mx-auto grid grid-cols-1 sm:grid-cols-3 gap-6">
+          {platforms.map((p) => {
+            const Icon = p.icon;
+            return (
+              <button
+                key={p.name}
+                type="button"
+                onClick={() => navigate('/downloads')}
+                className="p-5 rounded-xl border border-slate-800 bg-slate-900/50 hover:border-emerald-500/40 flex items-center space-x-4 text-left transition-colors cursor-pointer"
+              >
+                <div className="w-10 h-10 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0">
+                  <Icon className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="text-sm font-semibold text-white">{p.name}</div>
+                  <div className="text-xs text-slate-400 font-mono">{p.detail}</div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </section>
 
-              <div className="h-3.5 w-[1px] bg-slate-800" />
-
-              {/* Interactive Workspace Preview Tabs */}
-              <div className="flex items-center space-x-1">
-                <button
-                  type="button"
-                  onClick={() => setPreviewTab('terminal')}
-                  className={`px-2.5 py-1 rounded-md text-[11px] font-medium flex items-center space-x-1.5 transition-colors cursor-pointer ${
-                    previewTab === 'terminal'
-                      ? 'bg-slate-800 text-white border border-slate-700'
-                      : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  <Terminal className="w-3 h-3 text-emerald-400" />
-                  <span>prod-eu-01</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPreviewTab('speedtest')}
-                  className={`px-2.5 py-1 rounded-md text-[11px] font-medium flex items-center space-x-1.5 transition-colors cursor-pointer ${
-                    previewTab === 'speedtest'
-                      ? 'bg-slate-800 text-white border border-slate-700'
-                      : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  <Gauge className="w-3 h-3 text-amber-400" />
-                  <span>Speedtest</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPreviewTab('backup')}
-                  className={`px-2.5 py-1 rounded-md text-[11px] font-medium flex items-center space-x-1.5 transition-colors cursor-pointer ${
-                    previewTab === 'backup'
-                      ? 'bg-slate-800 text-white border border-slate-700'
-                      : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  <Archive className="w-3 h-3 text-sky-400" />
-                  <span>Encrypted Backup</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Window Controls */}
-            <div className="hidden sm:flex items-center space-x-1 text-slate-500">
-              <span className="p-1"><Minus className="w-3 h-3" /></span>
-              <span className="p-1"><Square className="w-2.5 h-2.5" /></span>
-              <span className="p-1"><X className="w-3 h-3" /></span>
-            </div>
+      {/* Core Capabilities */}
+      <section className="max-w-5xl mx-auto px-6 py-20 space-y-10">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div className="space-y-1.5">
+            <h2 className="text-2xl font-bold text-white tracking-tight">
+              Built for Everyday Infrastructure
+            </h2>
+            <p className="text-sm text-slate-400">
+              Native Rust performance with local-first cryptography across desktop and mobile.
+            </p>
           </div>
+          <button
+            type="button"
+            onClick={() => navigate('/features')}
+            className="text-xs font-semibold text-emerald-400 hover:text-emerald-300 flex items-center space-x-1 cursor-pointer"
+          >
+            <span>Explore all features</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
 
-          {/* Authentic App Shell: Left Icon Sidebar + Main Viewport */}
-          <div className="flex min-h-[340px]">
-            {/* Left Icon Sidebar */}
-            <div className="w-11 bg-slate-950 border-r border-slate-800/80 py-3 flex flex-col items-center space-y-3 text-slate-500 shrink-0">
-              <Server className="w-4 h-4 hover:text-slate-300" />
-              <Terminal className={`w-4 h-4 ${previewTab === 'terminal' ? 'text-emerald-400' : ''}`} />
-              <FolderGit2 className="w-4 h-4" />
-              <KeyRound className="w-4 h-4" />
-              <Gauge className={`w-4 h-4 ${previewTab === 'speedtest' ? 'text-emerald-400' : ''}`} />
-              <ShieldCheck className="w-4 h-4" />
-              <MonitorSmartphone className="w-4 h-4" />
-            </div>
-
-            {/* Preview Content */}
-            <div className="flex-1 p-5 bg-[#06090e]">
-              {previewTab === 'terminal' && (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 h-full">
-                  {/* Left Split Pane */}
-                  <div className="rounded-xl border border-slate-800 bg-slate-950/90 flex flex-col overflow-hidden">
-                    <div className="px-3 py-1.5 border-b border-slate-800/80 flex items-center justify-between text-[11px]">
-                      <span className="font-mono text-emerald-400">deploy@10.24.0.12:22</span>
-                      <span className="text-slate-500 font-mono">Ubuntu 24.04</span>
-                    </div>
-                    <div className="p-4 font-mono text-xs space-y-1.5 text-slate-300 leading-relaxed">
-                      <div>
-                        <span className="text-emerald-400">deploy@prod-eu-01</span>
-                        <span className="text-slate-500">:</span>
-                        <span className="text-sky-400">~</span>
-                        <span className="text-slate-400">$ systemctl status nginx</span>
-                      </div>
-                      <div className="text-emerald-400">● nginx.service - A high performance web server</div>
-                      <div className="text-slate-400 pl-3">Loaded: loaded (/lib/systemd/system/nginx.service)</div>
-                      <div className="text-slate-400 pl-3">Active: <span className="text-emerald-400">active (running)</span> since Mon 2026-11-16</div>
-                      <div className="pt-2">
-                        <span className="text-emerald-400">deploy@prod-eu-01</span>
-                        <span className="text-slate-500">:</span>
-                        <span className="text-sky-400">~</span>
-                        <span className="text-slate-400">$ </span>
-                        <span className="inline-block w-2 h-3.5 bg-emerald-400 align-middle animate-pulse" />
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Right Split Pane */}
-                  <div className="rounded-xl border border-slate-800 bg-slate-950/90 flex flex-col overflow-hidden">
-                    <div className="px-3 py-1.5 border-b border-slate-800/80 flex items-center justify-between text-[11px]">
-                      <span className="font-mono text-emerald-400">db@10.24.0.18:22</span>
-                      <span className="text-slate-500 font-mono">Debian 12</span>
-                    </div>
-                    <div className="p-4 font-mono text-xs space-y-1.5 text-slate-300 leading-relaxed">
-                      <div>
-                        <span className="text-emerald-400">db@postgres-01</span>
-                        <span className="text-slate-500">:</span>
-                        <span className="text-sky-400">~</span>
-                        <span className="text-slate-400">$ df -h /var/lib/postgresql</span>
-                      </div>
-                      <div className="text-slate-400">Filesystem      Size  Used Avail Use% Mounted on</div>
-                      <div className="text-slate-200">/dev/nvme0n1p1  240G   68G  172G  29% /var/lib/postgresql</div>
-                      <div className="pt-2 text-slate-500 text-[11px]">
-                        WebGL 60 FPS • Ctrl+Shift+C / Ctrl+Shift+V • Broadcast Ready
-                      </div>
-                    </div>
-                  </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          {highlights.map((item) => {
+            const Icon = item.icon;
+            return (
+              <div
+                key={item.title}
+                className="p-6 rounded-xl border border-slate-800 bg-slate-900/50 space-y-2.5"
+              >
+                <div className="w-9 h-9 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400">
+                  <Icon className="w-4 h-4" />
                 </div>
-              )}
-
-              {previewTab === 'speedtest' && (
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 h-full items-center">
-                  <div className="p-4 rounded-xl bg-slate-900/70 border border-slate-800 space-y-1">
-                    <div className="text-xs text-slate-400">Download (SSH Stream)</div>
-                    <div className="text-3xl font-bold font-mono text-white">
-                      412.8 <span className="text-xs text-slate-400 font-normal">Mbps</span>
-                    </div>
-                    <div className="h-1.5 w-full bg-slate-800 rounded-full overflow-hidden mt-2">
-                      <div className="h-full w-4/5 bg-amber-400 rounded-full" />
-                    </div>
-                  </div>
-                  <div className="p-4 rounded-xl bg-slate-900/70 border border-slate-800 space-y-1">
-                    <div className="text-xs text-slate-400">Upload (SSH Stream)</div>
-                    <div className="text-3xl font-bold font-mono text-white">
-                      286.4 <span className="text-xs text-slate-400 font-normal">Mbps</span>
-                    </div>
-                    <div className="h-1.5 w-full bg-slate-800 rounded-full overflow-hidden mt-2">
-                      <div className="h-full w-3/5 bg-violet-400 rounded-full" />
-                    </div>
-                  </div>
-                  <div className="p-4 rounded-xl bg-slate-900/70 border border-slate-800 space-y-2 font-mono text-xs">
-                    <div className="flex justify-between">
-                      <span className="text-slate-400">Latency</span>
-                      <span className="text-emerald-400 font-bold">14.2 ms</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate-400">Jitter</span>
-                      <span className="text-white">1.8 ms</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate-400">Packet Loss</span>
-                      <span className="text-emerald-400">0%</span>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {previewTab === 'backup' && (
-                <div className="h-full flex flex-col justify-center max-w-xl mx-auto space-y-4">
-                  <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex items-start space-x-3">
-                    <Lock className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                    <div className="text-xs text-slate-300 space-y-1">
-                      <div className="font-semibold text-emerald-300">opterm-vault-backup.tar.gz</div>
-                      <p className="text-slate-400 leading-relaxed">
-                        All hosts, SSH keys, snippets, workspaces, and known hosts are sealed inside <span className="font-mono text-slate-200">opterm_vault.enc</span> using Argon2id + AES-256-GCM.
-                      </p>
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-4 gap-2 text-center font-mono text-[11px]">
-                    <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800 text-emerald-400">OPTBK1</div>
-                    <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800 text-slate-300">16B Salt</div>
-                    <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800 text-slate-300">12B Nonce</div>
-                    <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800 text-sky-400">AES-GCM</div>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
+                <h3 className="text-sm font-semibold text-white">{item.title}</h3>
+                <p className="text-xs text-slate-400 leading-relaxed">{item.desc}</p>
+              </div>
+            );
+          })}
         </div>
       </section>
     </main>
