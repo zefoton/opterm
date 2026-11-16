@@ -8,6 +8,8 @@ import {
   Lightbulb,
   AlertTriangle,
   BookOpen,
+  Copy,
+  Check,
 } from 'lucide-react';
 import { DOC_CATEGORIES, DOC_PAGES } from '../data/docsData';
 
@@ -18,6 +20,7 @@ interface DocsPageProps {
 
 export const DocsPage: React.FC<DocsPageProps> = ({ slug, navigate }) => {
   const [searchQuery, setSearchQuery] = useState('');
+  const [copiedCodeIdx, setCopiedCodeIdx] = useState<number | null>(null);
 
   const pageIndex = Math.max(
     0,
@@ -132,11 +135,30 @@ export const DocsPage: React.FC<DocsPageProps> = ({ slug, navigate }) => {
 
                 {sec.code && (
                   <div className="rounded-xl overflow-hidden border border-slate-800 bg-slate-950">
-                    {sec.code.caption && (
-                      <div className="px-4 py-2 border-b border-slate-800 bg-slate-900/60 text-[11px] font-mono text-slate-400">
-                        {sec.code.caption}
-                      </div>
-                    )}
+                    <div className="px-4 py-2 border-b border-slate-800 bg-slate-900/60 flex items-center justify-between text-[11px] font-mono text-slate-400">
+                      <span>{sec.code.caption || sec.code.lang}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard.writeText(sec.code!.content);
+                          setCopiedCodeIdx(idx);
+                          setTimeout(() => setCopiedCodeIdx(null), 1500);
+                        }}
+                        className="flex items-center space-x-1 text-slate-400 hover:text-emerald-400 cursor-pointer"
+                      >
+                        {copiedCodeIdx === idx ? (
+                          <>
+                            <Check className="w-3.5 h-3.5 text-emerald-400" />
+                            <span className="text-emerald-400">Copied</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5" />
+                            <span>Copy</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
                     <pre className="p-4 text-xs font-mono text-emerald-300 overflow-x-auto leading-relaxed">
                       <code>{sec.code.content}</code>
                     </pre>

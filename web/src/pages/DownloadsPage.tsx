@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Monitor, Server, Smartphone, Download, CheckCircle2, Shield } from 'lucide-react';
+import { Monitor, Server, Smartphone, Download, CheckCircle2, Shield, Copy, Check } from 'lucide-react';
 
 interface VersionManifest {
   version: string;
@@ -9,6 +9,7 @@ interface VersionManifest {
 }
 
 export const DownloadsPage: React.FC = () => {
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [manifest, setManifest] = useState<VersionManifest>({
     version: '1.2.2',
     releaseDate: '2026-11-16',
@@ -102,9 +103,27 @@ export const DownloadsPage: React.FC = () => {
                   <div className="text-xs text-emerald-400 font-medium">{pkg.format}</div>
                   <p className="text-xs text-slate-400 font-mono break-all">{pkg.note}</p>
                   {sha && (
-                    <div className="p-2.5 rounded-lg bg-slate-950 border border-slate-800/80 text-[10px] font-mono text-slate-400 break-all">
-                      <span className="text-slate-500">SHA-256: </span>
-                      {sha}
+                    <div className="p-2.5 rounded-lg bg-slate-950 border border-slate-800/80 text-[10px] font-mono text-slate-400 flex items-start justify-between gap-2">
+                      <div className="break-all">
+                        <span className="text-slate-500">SHA-256: </span>
+                        {sha}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard.writeText(sha);
+                          setCopiedKey(pkg.shaKey);
+                          setTimeout(() => setCopiedKey(null), 1500);
+                        }}
+                        className="p-1 text-slate-400 hover:text-emerald-400 shrink-0 cursor-pointer"
+                        title="Copy SHA-256"
+                      >
+                        {copiedKey === pkg.shaKey ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-400" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                      </button>
                     </div>
                   )}
                 </div>

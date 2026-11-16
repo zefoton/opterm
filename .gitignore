@@ -48,3 +48,4 @@ target/binaries/
 src-tauri/gen/android/app/src/main/assets/
 *.keystore
 web/public/downloads/
+.taste-skill/
