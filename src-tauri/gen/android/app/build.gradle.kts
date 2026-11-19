@@ -16,14 +16,14 @@ val tauriProperties = Properties().apply {
 
 android {
     compileSdk = 37
-    namespace = "com.beznproject.opterm"
+    namespace = "com.bezn.opterm"
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
-        applicationId = "com.beznproject.opterm.mobile"
+        applicationId = "com.bezn.opterm.mobile"
         minSdk = 24
         targetSdk = 37
-        versionCode = tauriProperties.getProperty("tauri.android.versionCode", "123").toInt()
-        versionName = tauriProperties.getProperty("tauri.android.versionName", "1.2.3")
+        versionCode = 123
+        versionName = "1.2.3"
     }
     signingConfigs {
         create("release") {

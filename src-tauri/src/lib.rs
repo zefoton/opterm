@@ -368,6 +368,38 @@ async fn generate_sync_otp() -> Result<String, String> {
     Ok(code.to_string())
 }
 
+#[derive(serde::Serialize)]
+struct LocalNetworkInfo {
+    ip: String,
+    port: u16,
+    bind_address: String,
+}
+
+#[tauri::command]
+async fn get_local_sync_network_info() -> Result<LocalNetworkInfo, String> {
+    let port = 42880;
+    let local_ip = match std::net::UdpSocket::bind("0.0.0.0:0") {
+        Ok(socket) => {
+            if socket.connect("8.8.8.8:80").is_ok() {
+                if let Ok(local_addr) = socket.local_addr() {
+                    local_addr.ip().to_string()
+                } else {
+                    "127.0.0.1".to_string()
+                }
+            } else {
+                "127.0.0.1".to_string()
+            }
+        }
+        Err(_) => "127.0.0.1".to_string(),
+    };
+
+    Ok(LocalNetworkInfo {
+        ip: local_ip,
+        port,
+        bind_address: format!("0.0.0.0:{}", port),
+    })
+}
+
 // === SSH & PTY Commands ===
 #[tauri::command]
 async fn open_ssh_session(
@@ -751,6 +783,7 @@ async fn query_ai_agent(
         .map_err(|e| e.to_string())
 }
 
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default();
 
@@ -836,6 +869,7 @@ pub fn run() {
             save_paired_device,
             delete_paired_device,
             generate_sync_otp,
+            get_local_sync_network_info,
             open_ssh_session,
             write_pty,
             resize_pty,

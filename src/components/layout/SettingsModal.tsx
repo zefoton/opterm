@@ -933,13 +933,13 @@ export const SettingsModal: React.FC = () => {
                   The Modern SSH Client for Simple Operations. Engineered for speed, clarity, and seamless remote infrastructure management.
                 </p>
                 <p className="text-xs font-semibold text-emerald-400 pt-1">
-                  Created & Engineered by Bezn Project
+                  Created & Engineered by Bezn Technologies
                 </p>
                 <p className="text-[11px] text-slate-400 font-mono">
-                  support@beznproject.com
+                  support@bezn.me
                 </p>
                 <p className="text-[10px] text-slate-500 font-mono">
-                  Copyright © 2026 Bezn Project. All rights reserved.
+                  Copyright © 2026 Bezn Technologies. All rights reserved.
                 </p>
               </div>
 

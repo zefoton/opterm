@@ -30,6 +30,8 @@ export const DeviceSyncManager: React.FC = () => {
   // On-demand Server state & Timer
   const [isServerRunning, setIsServerRunning] = useState(false);
   const [serverTimerSeconds, setServerTimerSeconds] = useState(0); // Countdown in seconds (300s = 5m)
+  const [syncNetInfo, setSyncNetInfo] = useState<{ ip: string; port: number; bind_address: string } | null>(null);
+  const [copiedNetInfo, setCopiedNetInfo] = useState(false);
 
   // Pairing Modals
   const [showPairModal, setShowPairModal] = useState(false);
@@ -60,14 +62,30 @@ export const DeviceSyncManager: React.FC = () => {
     return () => clearInterval(interval);
   }, [isServerRunning]);
 
-  const handleToggleSyncServer = () => {
+  const handleToggleSyncServer = async () => {
     if (isServerRunning) {
       setIsServerRunning(false);
       setServerTimerSeconds(0);
+      setSyncNetInfo(null);
     } else {
       setIsServerRunning(true);
       setServerTimerSeconds(300); // 5 minutes active window
+      try {
+        const netInfo = await TauriIpcService.getLocalSyncNetworkInfo();
+        setSyncNetInfo(netInfo);
+      } catch (e) {
+        console.error('Failed to get local sync net info', e);
+      }
     }
+  };
+
+  const handleCopySyncAddress = () => {
+    if (!syncNetInfo) return;
+    const addr = `${syncNetInfo.ip}:${syncNetInfo.port}`;
+    navigator.clipboard.writeText(addr).then(() => {
+      setCopiedNetInfo(true);
+      setTimeout(() => setCopiedNetInfo(false), 2000);
+    });
   };
 
   // Generate real sharp QR code image whenever pairing mode is QR and identity/OTP changes
@@ -315,6 +333,21 @@ export const DeviceSyncManager: React.FC = () => {
                 {isServerRunning ? 'RUNNING (ONLINE)' : 'STOPPED (OFF)'}
               </span>
             </div>
+
+            {isServerRunning && syncNetInfo && (
+              <div className="flex flex-wrap items-center justify-end gap-2 p-2 rounded-xl bg-slate-950/80 border border-emerald-500/30 text-xs font-mono">
+                <span className="text-slate-400 text-[11px]">Bind: <span className="text-emerald-400">{syncNetInfo.bind_address}</span></span>
+                <span className="text-slate-600">|</span>
+                <span className="text-slate-200 text-[11px]">LAN IP: <strong className="text-emerald-300">{syncNetInfo.ip}:{syncNetInfo.port}</strong></span>
+                <button
+                  type="button"
+                  onClick={handleCopySyncAddress}
+                  className="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 text-emerald-400 rounded text-[10px] border border-slate-700 transition-colors"
+                >
+                  {copiedNetInfo ? 'Copied!' : 'Copy IP:Port'}
+                </button>
+              </div>
+            )}
 
             <div className="flex items-center space-x-2">
               {isServerRunning && (

@@ -1,11 +1,11 @@
 # OpTerm Technical & Architectural Manual
-### Version 1.2.3 &bull; Created & Engineered by Bezn Project
+### Version 1.2.3 &bull; Created & Engineered by Bezn Technologies
 
 ---
 
 ## 1. Executive Summary & Architecture Overview
 
-**OpTerm** is an enterprise-grade, high-performance, zero-telemetry SSH desktop terminal client developed by **Bezn Project**. It is engineered using **Tauri v2** (Rust Tokio backend) and **React 18 / TypeScript / Vite / Tailwind CSS** (Frontend).
+**OpTerm** is an enterprise-grade, high-performance, zero-telemetry SSH desktop terminal client developed by **Bezn Technologies**. It is engineered using **Tauri v2** (Rust Tokio backend) and **React 18 / TypeScript / Vite / Tailwind CSS** (Frontend).
 
 Unlike cloud-dependent terminal clients, OpTerm operates on a **strict local-first, zero-knowledge architecture**. All host profiles, credentials, SSH keys, certificates, snippets, tunnels, and known host fingerprints remain on the user's workstation, encrypted locally with authenticated AEAD ciphers.
 
@@ -163,7 +163,7 @@ cargo tauri build --bundles deb,appimage
 - **Debian Package**: `src-tauri/target/release/bundle/deb/OpTerm_1.2.3_amd64.deb`
 - **AppImage**: `src-tauri/target/release/bundle/appimage/OpTerm_1.2.3_amd64.AppImage`
 
-#### Android (Signed Release APK — `com.beznproject.opterm.mobile`)
+#### Android (Signed Release APK — `com.bezn.opterm.mobile`)
 Prerequisites: Android SDK Command-line Tools, Build-Tools 34-36, Platform 34-37, NDK r26b, Java JDK 17+, and `opterm-release.keystore`.
 ```powershell
 # 1. Compile native Rust cdylib:
@@ -180,4 +180,4 @@ cd src-tauri/gen/android
 
 ## 7. Ownership & Intellectual Property
 
-**OpTerm** is created, engineered, and maintained exclusively by **Bezn Project**. All rights reserved.
+**OpTerm** is created, engineered, and maintained exclusively by **Bezn Technologies**. All rights reserved.

@@ -1,4 +1,4 @@
-# OpTerm (by Bezn Project)
+# OpTerm (by Bezn Technologies)
 ### The Modern SSH Client for Simple Operations
 
 OpTerm is an ultra-fast, modern, zero-telemetry desktop SSH client crafted with **Tauri v2 + Rust + React 18 / TypeScript + Tailwind CSS**. Built for developers, DevOps, and system administrators who require frictionless server operations, automated session persistence via server-side `tmux`, encrypted zero-knowledge credentials storage, high-throughput WebGL terminal rendering, and an integrated agentic AI copilot.
@@ -136,6 +136,6 @@ Detailed architecture, security specifications, cryptographic models, and user w
 ---
 
 ## ⚖️ Authorship & Legal Notice
-**OpTerm** is created, designed, and engineered exclusively by **Bezn Project** (`<support@beznproject.com>`). All rights reserved.
+**OpTerm** is created, designed, and engineered exclusively by **Bezn Technologies** (`<support@bezn.me>`). All rights reserved.
 
 

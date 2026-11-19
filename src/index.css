@@ -110,6 +110,16 @@
   background-color: var(--accent-color) !important;
 }
 
+/* Form control and dropdown options consistency across all platforms (Linux/X11, Windows, Android) */
+select, option {
+  background-color: var(--bg-card) !important;
+  color: var(--text-main) !important;
+}
+
+input, textarea {
+  color-scheme: dark;
+}
+
 /* Standarisasi Rounded UI Elements (Inputs, Buttons, Cards, Modals: 10px-12px inputs/buttons, 14px-16px modals/cards) */
 input[type="text"],
 input[type="password"],
@@ -134,4 +144,31 @@ button:not(.rounded-full):not(.rounded-none) {
 
 .rounded-2xl {
   border-radius: 16px !important;
+}
+
+/* Mobile Touch & Layout Optimizations */
+@media (max-width: 768px) {
+  /* Prevent microscopic text and allow comfortable touch targets */
+  body {
+    font-size: 14px;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Improve button tap feedback on touchscreens */
+  button:active {
+    opacity: 0.85;
+  }
+
+  /* Enforce touch target minimum size for mobile interactive elements */
+  .mobile-touch-target {
+    min-height: 44px;
+  }
+}
+
+/* Mobile Safe Areas (Notch & Navigation Pill support) */
+.safe-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+.safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }

@@ -44,7 +44,7 @@ impl VaultManager {
             .unwrap_or_else(|_| {
                 #[cfg(target_os = "android")]
                 {
-                    PathBuf::from("/data/data/com.beznproject.opterm.mobile/files")
+                    PathBuf::from("/data/data/com.bezn.opterm.mobile/files")
                 }
                 #[cfg(not(target_os = "android"))]
                 {

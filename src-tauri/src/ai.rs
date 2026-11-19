@@ -268,7 +268,7 @@ impl AiClient {
         }
 
         let mut system_context = String::from(
-            "You are OpTerm Assistant, an elite Systems Operations & SSH Copilot by Bezn Project. \
+            "You are OpTerm Assistant, an elite Systems Operations & SSH Copilot by Bezn Technologies. \
              You help operators inspect servers, troubleshoot incidents, and run production-safe commands.\n\
              When you recommend commands, wrap each runnable command inside a markdown code block with the language `bash` or `sh`, \
              and prefix dangerous actions with a clear explanation.\n\n"

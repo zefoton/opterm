@@ -284,8 +284,8 @@ export const ContextualDrawer: React.FC = () => {
   };
 
   return (
-    <div className="p-1 pl-0 h-full shrink-0 flex">
-      <div className="w-96 bg-slate-900 border border-slate-800 rounded-[12px] flex flex-col h-full z-20 shrink-0 shadow-md select-none text-slate-200 overflow-hidden">
+    <div className="fixed inset-0 z-50 md:static md:inset-auto md:z-20 p-0 md:p-1 md:pl-0 h-full shrink-0 flex bg-slate-950/80 md:bg-transparent backdrop-blur-sm md:backdrop-blur-none justify-end">
+      <div className="w-full md:w-96 bg-slate-900 border-l md:border border-slate-800 md:rounded-[12px] flex flex-col h-full z-20 shrink-0 shadow-2xl md:shadow-md select-none text-slate-200 overflow-hidden">
       {/* Top Header: Mutually Exclusive Panel Title (Server Config OR AI Assistant) */}
       <div className="border-b border-slate-800 px-4 py-3 flex items-center justify-between bg-slate-950/80 shrink-0">
         {contextualDrawer.activeTab === 'config' ? (

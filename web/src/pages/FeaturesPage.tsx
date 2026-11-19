@@ -140,7 +140,7 @@ export const FeaturesPage: React.FC<FeaturesPageProps> = ({ navigate }) => {
             Capabilities Built for Real Operations
           </h1>
           <p className="text-sm text-slate-400 max-w-2xl leading-relaxed">
-            Every feature in OpTerm v1.2.3 runs natively on Rust, Tokio, and WebGL — synchronized across Windows, Linux, and Android.
+            Every feature in OpTerm runs natively on Rust, Tokio, and WebGL — synchronized across Windows, Linux, and Android.
           </p>
         </div>
       </section>

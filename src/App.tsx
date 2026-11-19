@@ -16,6 +16,9 @@ import { WorkspaceManager } from './components/vault/WorkspaceManager';
 import { NetworkToolsView } from './components/net_tools/NetworkToolsView';
 import { OnboardingWizard } from './components/onboarding/OnboardingWizard';
 import { BottomBar } from './components/layout/BottomBar';
+import { MobileMainView } from './components/mobile/MobileMainView';
+import { MobileSubViewWrapper } from './components/mobile/MobileSubViewWrapper';
+import { useIsMobile } from './hooks/useIsMobile';
 import { useAppStore } from './store/useAppStore';
 import { TauriIpcService } from './services/tauriIpc';
 
@@ -41,6 +44,22 @@ export const App: React.FC = () => {
   useEffect(() => {
     loadInitialData();
   }, [loadInitialData]);
+
+  const isMobile = useIsMobile();
+  const [mobileActiveView, setMobileActiveView] = React.useState<string | null>(null);
+
+  // Sync mobile active view when currentView changes
+  useEffect(() => {
+    if (isMobile) {
+      if (currentView === 'terminals') {
+        setMobileActiveView('terminals');
+      } else if (currentView === 'hosts') {
+        setMobileActiveView(null);
+      } else {
+        setMobileActiveView(currentView);
+      }
+    }
+  }, [currentView, isMobile]);
 
   // Window-level hotkeys & desktop browser behavior prevention (Desktop Rules)
   useEffect(() => {
@@ -205,15 +224,110 @@ export const App: React.FC = () => {
                 <TerminalWorkspace />
               </div>
 
-              {currentView === 'hosts' && <HostManager />}
-              {currentView === 'workspaces' && <WorkspaceManager />}
-              {currentView === 'sftp' && <SftpManager />}
-              {currentView === 'keys' && <KeyManager />}
-              {currentView === 'forwards' && <PortForwardManager />}
-              {currentView === 'snippets' && <SnippetManager />}
-              {currentView === 'net_tools' && <NetworkToolsView />}
-              {currentView === 'known_hosts' && <KnownHostManager />}
-              {currentView === 'devices' && <DeviceSyncManager />}
+              {/* Mobile Main Menu / Dashboard when isMobile and currentView === 'hosts' */}
+              {isMobile && currentView === 'hosts' && !mobileActiveView && (
+                <MobileMainView onSelectOption={(opt) => setMobileActiveView(opt)} />
+              )}
+
+              {/* When on Mobile and a subview is selected, render inside MobileSubViewWrapper */}
+              {isMobile ? (
+                <>
+                  {mobileActiveView === 'hosts_list' && (
+                    <MobileSubViewWrapper
+                      title="Hosts & Servers"
+                      subtitle="Kelola server & grup SSH"
+                      onBack={() => setMobileActiveView(null)}
+                    >
+                      <HostManager />
+                    </MobileSubViewWrapper>
+                  )}
+                  {mobileActiveView === 'workspaces' && (
+                    <MobileSubViewWrapper
+                      title="Workspaces"
+                      subtitle="Multi-server layouts"
+                      onBack={() => setMobileActiveView(null)}
+                    >
+                      <WorkspaceManager />
+                    </MobileSubViewWrapper>
+                  )}
+                  {mobileActiveView === 'sftp' && (
+                    <MobileSubViewWrapper
+                      title="SFTP Manager"
+                      subtitle="File transfers & remote storage"
+                      onBack={() => setMobileActiveView(null)}
+                    >
+                      <SftpManager />
+                    </MobileSubViewWrapper>
+                  )}
+                  {mobileActiveView === 'keys' && (
+                    <MobileSubViewWrapper
+                      title="SSH Keychain"
+                      subtitle="Kunci privat & sertifikat"
+                      onBack={() => setMobileActiveView(null)}
+                    >
+                      <KeyManager />
+                    </MobileSubViewWrapper>
+                  )}
+                  {mobileActiveView === 'forwards' && (
+                    <MobileSubViewWrapper
+                      title="Port Forwarding"
+                      subtitle="SSH Tunnels & Ports"
+                      onBack={() => setMobileActiveView(null)}
+                    >
+                      <PortForwardManager />
+                    </MobileSubViewWrapper>
+                  )}
+                  {mobileActiveView === 'snippets' && (
+                    <MobileSubViewWrapper
+                      title="Command Snippets"
+                      subtitle="Simpan & jalankan skrip cepat"
+                      onBack={() => setMobileActiveView(null)}
+                    >
+                      <SnippetManager />
+                    </MobileSubViewWrapper>
+                  )}
+                  {mobileActiveView === 'net_tools' && (
+                    <MobileSubViewWrapper
+                      title="Network Tools"
+                      subtitle="Ping, Traceroute, DNS & Speedtest"
+                      onBack={() => setMobileActiveView(null)}
+                    >
+                      <NetworkToolsView />
+                    </MobileSubViewWrapper>
+                  )}
+                  {mobileActiveView === 'known_hosts' && (
+                    <MobileSubViewWrapper
+                      title="Known Hosts"
+                      subtitle="Verifikasi fingerprint & keamanan"
+                      onBack={() => setMobileActiveView(null)}
+                    >
+                      <KnownHostManager />
+                    </MobileSubViewWrapper>
+                  )}
+                  {mobileActiveView === 'devices' && (
+                    <MobileSubViewWrapper
+                      title="Device Sync"
+                      subtitle="Sinkronisasi antar perangkat"
+                      onBack={() => setMobileActiveView(null)}
+                    >
+                      <DeviceSyncManager />
+                    </MobileSubViewWrapper>
+                  )}
+                </>
+              ) : (
+                /* Desktop Normal Views */
+                <>
+                  {currentView === 'hosts' && <HostManager />}
+                  {currentView === 'workspaces' && <WorkspaceManager />}
+                  {currentView === 'sftp' && <SftpManager />}
+                  {currentView === 'keys' && <KeyManager />}
+                  {currentView === 'forwards' && <PortForwardManager />}
+                  {currentView === 'snippets' && <SnippetManager />}
+                  {currentView === 'net_tools' && <NetworkToolsView />}
+                  {currentView === 'known_hosts' && <KnownHostManager />}
+                  {currentView === 'devices' && <DeviceSyncManager />}
+                </>
+              )}
             </>
           )}
         </main>

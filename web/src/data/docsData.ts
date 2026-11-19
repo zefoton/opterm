@@ -30,11 +30,11 @@ export const DOC_PAGES: DocPage[] = [
     slug: 'overview',
     title: 'Overview & Architecture',
     category: 'Getting Started',
-    summary: 'Introduction to OpTerm v1.2.3, local-first cryptography, and native Tauri v2 architecture.',
+    summary: 'Introduction to OpTerm, local-first cryptography, and native Rust-powered core architecture.',
     sections: [
       {
         paragraphs: [
-          'OpTerm is an enterprise-grade, zero-telemetry SSH client and infrastructure workspace engineered by Bezn Project. Built with Tauri v2 (Rust + Tokio async runtime) and React 18 + WebGL terminal emulation, OpTerm delivers native OS performance across Windows, Linux, and Android.',
+          'OpTerm is an enterprise-grade, zero-telemetry SSH client and infrastructure workspace engineered by Bezn Technologies. Built with a high-performance native core (Rust + Tokio async runtime) and React 18 + WebGL terminal emulation, OpTerm delivers native OS performance across Windows, Linux, and Android.',
           'Unlike cloud-dependent terminal tools, OpTerm operates on a strict local-first, zero-knowledge model. All host profiles, SSH keys, snippets, port forwards, and known host fingerprints remain stored locally in an encrypted SQLite vault.'
         ],
       },
@@ -75,7 +75,7 @@ export const DOC_PAGES: DocPage[] = [
       {
         heading: 'Android (ARM64)',
         bullets: [
-          'Download OpTerm_1.2.3_arm64.apk (Package ID: com.beznproject.opterm.mobile).',
+          'Download OpTerm_1.2.3_arm64.apk (Package ID: com.bezn.opterm.mobile).',
           'Open the APK file on your Android device and allow installation from your browser or file manager if prompted.',
           'Future signed updates can be installed directly in-place without uninstalling or losing vault data.'
         ],
@@ -350,7 +350,7 @@ export const DOC_PAGES: DocPage[] = [
         bullets: [
           'Bottom Navigation Bar for thumb-friendly switching between Hosts, Active Terminal, SFTP, Snippets, and Settings.',
           'Virtual Extra Keys Bar above the soft keyboard with ESC, TAB, CTRL, ALT, /, -, |, and arrow keys.',
-          'Signed under package ID com.beznproject.opterm.mobile so future releases update in-place without uninstalling.'
+          'Signed under package ID com.bezn.opterm.mobile so future releases update in-place without uninstalling.'
         ],
       },
     ],
@@ -395,10 +395,21 @@ export const DOC_PAGES: DocPage[] = [
   },
   {
     slug: 'changelog',
-    title: 'Changelog (v1.2.3)',
+    title: 'Changelog',
     category: 'Reference',
-    summary: 'Release notes for OpTerm v1.2.3 and recent milestones.',
+    summary: 'Release notes for OpTerm by Bezn and recent milestones.',
     sections: [
+      {
+        heading: 'v1.3.2 Desktop / v1.2.3 Mobile (2026-11-19)',
+        bullets: [
+          'Brand Identity Standardized: Official release title updated to "OpTerm by Bezn" with high-resolution rounded-corner branding on desktop and mobile launchers.',
+          'Mobile UI Ergonomics Redesign: Touch-optimized list menu hub replacing legacy sidebar, dedicated subpage navigation with top back bar, and clean contextual bottom bar appearing only when active terminals are running.',
+          'P2P Device Sync Network Binding: Start Sync Server now binds to 0.0.0.0 and displays the active LAN IP address with one-click clipboard copying for instant multi-device pairing.',
+          'High-Throughput PTY & WebGL Engine: Ring-buffered output throttling and backpressure protection preventing disconnects during intensive terminal log generation.',
+          'Terms of Service & Privacy Policy: Comprehensive disclosure on local-first zero-knowledge credential vault vs. user-configured Cloud AI (BYOK) external transmissions.',
+          'Native Android Entry Fix: Package namespace com.bezn.opterm / com.bezn.opterm.mobile with crash-proof JNI bindings across all Android device architectures.'
+        ],
+      },
       {
         heading: 'v1.2.3 (2026-11-16)',
         bullets: [
@@ -420,7 +431,7 @@ export const DOC_PAGES: DocPage[] = [
           'Fixed Linux Setup wizard viewport clipping and ensured window controls remain accessible.',
           'Renamed Device Sync & LAN to Device with cleaner icon and standardized v1.2.2 across all platforms.',
           'Added cross-platform encrypted update check with notification badges and upgraded opterm.beznproject.com.',
-          'Signed Android ARM64 APK under com.beznproject.opterm.mobile for seamless in-place updates.'
+          'Signed Android ARM64 APK under com.bezn.opterm.mobile for seamless in-place updates.'
         ],
       },
     ],

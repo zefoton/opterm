@@ -61,7 +61,7 @@ export const DownloadsPage: React.FC = () => {
       file: '/downloads/OpTerm_1.2.3_arm64.apk',
       size: '3.71 MiB',
       shaKey: 'android',
-      note: 'Package ID: com.beznproject.opterm.mobile (supports in-place updates).',
+      note: 'Package ID: com.bezn.opterm.mobile (supports in-place updates).',
     },
   ];
 

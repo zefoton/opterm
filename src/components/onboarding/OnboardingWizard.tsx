@@ -70,7 +70,7 @@ export const OnboardingWizard: React.FC = () => {
               <div className="flex items-center space-x-2">
                 <span className="font-bold text-base text-white tracking-wide">OpTerm</span>
                 <span className="text-[10px] font-medium tracking-wide px-1.5 py-0.5 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-mono">
-                  by Bezn Project
+                  by Bezn Technologies
                 </span>
               </div>
               <p className="text-xs text-slate-400">First-Time Setup & Initialization Wizard</p>
@@ -184,7 +184,7 @@ export const OnboardingWizard: React.FC = () => {
                     className="mt-0.5 w-4 h-4 rounded-md border-slate-700 text-emerald-500 focus:ring-emerald-500 focus:ring-offset-slate-900 bg-slate-900 cursor-pointer accent-emerald-500"
                   />
                   <span className="text-xs text-slate-300 group-hover:text-white transition-colors leading-snug">
-                    Saya telah membaca, memahami, dan menyetujui <span className="text-emerald-400 font-medium">Ketentuan Layanan</span> dan <span className="text-emerald-400 font-medium">Kebijakan Privasi</span> OpTerm oleh Bezn Project.
+                    Saya telah membaca, memahami, dan menyetujui <span className="text-emerald-400 font-medium">Ketentuan Layanan</span> dan <span className="text-emerald-400 font-medium">Kebijakan Privasi</span> OpTerm oleh Bezn Technologies.
                   </span>
                 </label>
               </div>
@@ -409,7 +409,7 @@ export const OnboardingWizard: React.FC = () => {
                 <FileText className="w-5 h-5 text-emerald-400" />
                 <div>
                   <h3 className="text-sm font-bold text-white">OpTerm Legal &amp; Privacy Agreement</h3>
-                  <p className="text-[11px] text-slate-400">Created &amp; Engineered by Bezn Project • Official Support: support@beznproject.com</p>
+                  <p className="text-[11px] text-slate-400">Created &amp; Engineered by Bezn Technologies • Official Support: support@bezn.me</p>
                 </div>
               </div>
 
@@ -461,10 +461,10 @@ export const OnboardingWizard: React.FC = () => {
                     <div>
                       <p className="font-semibold text-slate-200">Pasal 1 — Kepemilikan Hak Cipta &amp; Kekayaan Intelektual</p>
                       <p className="mt-1">
-                        1.1. Seluruh hak cipta, merek dagang, rahasia dagang, paten, kode sumber (source code), arsitektur biner, dan aset antarmuka atas Aplikasi OpTerm diciptakan, dimiliki, dan direkayasa secara mutlak oleh <strong>Bezn Project</strong> (&quot;Kreator&quot;).
+                        1.1. Seluruh hak cipta, merek dagang, rahasia dagang, paten, kode sumber (source code), arsitektur biner, dan aset antarmuka atas Aplikasi OpTerm diciptakan, dimiliki, dan direkayasa secara mutlak oleh <strong>Bezn Technologies</strong> (&quot;Kreator&quot;).
                       </p>
                       <p className="mt-1">
-                        1.2. Pengguna hanya diberikan lisensi terbatas, non-eksklusif, dan tidak dapat dialihkan untuk penggunaan operasional yang sah. Atribusi <em>&quot;Created &amp; Engineered by Bezn Project&quot;</em> bersifat permanen dan tidak dapat dihapus.
+                        1.2. Pengguna hanya diberikan lisensi terbatas, non-eksklusif, dan tidak dapat dialihkan untuk penggunaan operasional yang sah. Atribusi <em>&quot;Created &amp; Engineered by Bezn Technologies&quot;</em> bersifat permanen dan tidak dapat dihapus.
                       </p>
                     </div>
 
@@ -490,7 +490,7 @@ export const OnboardingWizard: React.FC = () => {
                     <div>
                       <p className="font-semibold text-slate-200">Pasal 4 — Batasan Tanggung Jawab &amp; Yurisdiksi</p>
                       <p className="mt-1">
-                        Aplikasi disediakan &quot;SEBAGAIMANA ADANYA&quot; (AS-IS). Bezn Project tidak bertanggung jawab atas kerugian tidak langsung atau kehilangan data. Sengketa diselesaikan berdasarkan hukum Negara Kesatuan Republik Indonesia.
+                        Aplikasi disediakan &quot;SEBAGAIMANA ADANYA&quot; (AS-IS). Bezn Technologies tidak bertanggung jawab atas kerugian tidak langsung atau kehilangan data. Sengketa diselesaikan berdasarkan hukum Negara Kesatuan Republik Indonesia.
                       </p>
                     </div>
                   </div>
@@ -516,7 +516,7 @@ export const OnboardingWizard: React.FC = () => {
                     <div>
                       <p className="font-semibold text-slate-200">3. Hak Subjek Data &amp; Kontak Resmi</p>
                       <p className="mt-1">
-                        Pengguna memiliki hak penuh untuk mengekspor atau menghapus basis data lokal kapan saja. Hubungi kontak resmi pengembang melalui email: <strong className="text-emerald-400">support@beznproject.com</strong>.
+                        Pengguna memiliki hak penuh untuk mengekspor atau menghapus basis data lokal kapan saja. Hubungi kontak resmi pengembang melalui email: <strong className="text-emerald-400">support@bezn.me</strong>.
                       </p>
                     </div>
                   </div>
@@ -534,7 +534,7 @@ export const OnboardingWizard: React.FC = () => {
                     <div>
                       <p className="font-semibold text-slate-200">Section 1 — Intellectual Property &amp; Copyright</p>
                       <p className="mt-1">
-                        All copyrights, trademarks, trade secrets, source code, and binaries in OpTerm are exclusively owned, created, and engineered by <strong>Bezn Project</strong>. The attribution notice <em>&quot;Created &amp; Engineered by Bezn Project&quot;</em> is permanent and immutable.
+                        All copyrights, trademarks, trade secrets, source code, and binaries in OpTerm are exclusively owned, created, and engineered by <strong>Bezn Technologies</strong>. The attribution notice <em>&quot;Created &amp; Engineered by Bezn Technologies&quot;</em> is permanent and immutable.
                       </p>
                     </div>
 
@@ -548,7 +548,7 @@ export const OnboardingWizard: React.FC = () => {
                     <div>
                       <p className="font-semibold text-slate-200">Section 3 — Zero-Knowledge Architecture</p>
                       <p className="mt-1">
-                        OpTerm functions on a local-first, zero-knowledge architecture. All credentials remain encrypted on the user&apos;s local device. Bezn Project maintains no access to user data or telemetry.
+                        OpTerm functions on a local-first, zero-knowledge architecture. All credentials remain encrypted on the user&apos;s local device. Bezn Technologies maintains no access to user data or telemetry.
                       </p>
                     </div>
                   </div>
@@ -574,7 +574,7 @@ export const OnboardingWizard: React.FC = () => {
                     <div>
                       <p className="font-semibold text-slate-200">3. Official Contact</p>
                       <p className="mt-1">
-                        For inquiries or assistance, contact Bezn Project at <strong className="text-emerald-400">support@beznproject.com</strong>.
+                        For inquiries or assistance, contact Bezn Technologies at <strong className="text-emerald-400">support@bezn.me</strong>.
                       </p>
                     </div>
                   </div>

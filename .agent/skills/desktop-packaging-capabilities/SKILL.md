@@ -13,7 +13,7 @@ description: Tauri v2 permissions, capabilities configuration, filesystem paths,
    - Explicitly declare required core permissions in `default.json` (`core:default`, `core:window:default`, `core:window:allow-start-dragging`, `core:event:default`, `core:path:default`).
 
 3. **Cross-Platform Bundling (`tauri.conf.json`):**
-   - Set `"productName": "OpTerm"` and `"identifier": "com.beznproject.opterm"`.
+   - Set `"productName": "OpTerm"` and `"identifier": "com.bezn.opterm"`.
    - Under `"bundle"`, set `"active": true` and `"targets": ["nsis", "msi", "deb", "appimage", "dmg"]`.
    - Ensure zero external C/OpenSSL dynamic library dependencies in `Cargo.toml` (use `rustls-tls` and `russh` pure-Rust crates) so Linux `.AppImage` and Windows `.exe` builds run portably across machines.
 

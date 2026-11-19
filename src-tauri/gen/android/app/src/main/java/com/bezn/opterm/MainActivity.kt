@@ -1,4 +1,4 @@
-package com.beznproject.opterm
+package com.bezn.opterm
 
 import android.os.Bundle
 import androidx.activity.enableEdgeToEdge

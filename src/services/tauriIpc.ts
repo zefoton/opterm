@@ -434,6 +434,18 @@ export const TauriIpcService = {
     return Math.floor(100000 + Math.random() * 900000).toString();
   },
 
+  async getLocalSyncNetworkInfo(): Promise<{ ip: string; port: number; bind_address: string }> {
+    if (isTauriEnv()) {
+      const { invoke } = await import('@tauri-apps/api/core');
+      return invoke<{ ip: string; port: number; bind_address: string }>('get_local_sync_network_info');
+    }
+    return {
+      ip: '192.168.1.100',
+      port: 42880,
+      bind_address: '0.0.0.0:42880',
+    };
+  },
+
   // === Terminal & SSH Commands ===
   async openSshSession(
     paneId: string,

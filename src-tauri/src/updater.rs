@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use crate::models::UpdateCheckResult;
 
-/// Bezn Project release feed encryption key (AES-256-GCM, 32 bytes)
+/// Bezn Technologies release feed encryption key (AES-256-GCM, 32 bytes)
 /// Used to encrypt/decrypt `update.enc` and `encrypted_payload` across all platforms.
 const OPTERM_RELEASE_FEED_KEY: [u8; 32] = [
     0x4f, 0x70, 0x54, 0x65, 0x72, 0x6d, 0x42, 0x65,

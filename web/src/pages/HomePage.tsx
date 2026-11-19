@@ -87,7 +87,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
         <div className="relative z-10 max-w-4xl mx-auto text-center space-y-7 animate-fade-up pointer-events-auto">
           <div className="inline-flex items-center space-x-2 px-3.5 py-1 rounded-full text-xs font-mono font-medium bg-emerald-500/10 border border-emerald-500/25 text-emerald-400 backdrop-blur-sm">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-            <span>v1.2.3 RELEASE NOW AVAILABLE • DESKTOP & MOBILE</span>
+            <span>v1.3.2 (DESKTOP) & v1.2.3 (MOBILE) AVAILABLE • OPTERM BY BEZN</span>
           </div>
 
           <h1 className="text-4xl sm:text-6xl lg:text-7xl font-extrabold text-white tracking-tight leading-[1.08] select-none">
@@ -108,7 +108,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
               className="px-7 py-3.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold rounded-xl text-sm flex items-center space-x-2.5 transition-all shadow-[0_0_24px_rgba(16,185,129,0.35)] hover:shadow-[0_0_32px_rgba(16,185,129,0.55)] cursor-pointer active:scale-[0.98]"
             >
               <Download className="w-4 h-4" />
-              <span>Download OpTerm v1.2.3</span>
+              <span>Download OpTerm by Bezn</span>
             </button>
 
             <button
@@ -350,7 +350,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
             Take Full Control of Your Remote Fleets Today
           </h2>
           <p className="text-sm text-slate-400 max-w-xl mx-auto leading-relaxed">
-            Download OpTerm v1.2.3 for your primary operating system. Free, open, zero-telemetry, and fully verified.
+            Download OpTerm by Bezn for your primary operating system. Free, high-performance, zero-telemetry, and fully verified.
           </p>
           <div className="pt-2 flex justify-center">
             <button

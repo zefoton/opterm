@@ -1,27 +1,31 @@
-﻿{
-    "platforms":  {
-                      "linux-x86_64-appimage":  {
-                                                    "url":  "https://opterm.beznproject.com/downloads/OpTerm_1.2.3_amd64.AppImage",
-                                                    "signature":  "",
-                                                    "sha256":  "fd85f346ec2170d2460f18082604cb618ddff1bb873915b69c46b15b80d0e13a"
-                                                },
-                      "android-arm64":  {
-                                            "url":  "https://opterm.beznproject.com/downloads/OpTerm_1.2.3_arm64.apk",
-                                            "signature":  "",
-                                            "sha256":  "71b310be5affa13f600679a5d8dad3838876b779a0adf49453628878ca7f2bdf"
-                                        },
-                      "windows-x86_64":  {
-                                             "url":  "https://opterm.beznproject.com/downloads/OpTerm_1.2.3_x64-setup.exe",
-                                             "signature":  "",
-                                             "sha256":  "163be0aa07b3e0d0214b82679ed4286a894d573361a582294b53577ff2542ffc"
-                                         },
-                      "linux-x86_64-deb":  {
-                                               "url":  "https://opterm.beznproject.com/downloads/OpTerm_1.2.3_amd64.deb",
-                                               "signature":  "",
-                                               "sha256":  "766ac880e8d4a20d8f4c478f6b6189b61debcabc2ec69795d296d8befc2226a1"
-                                           }
-                  },
-    "changelog":  "v1.2.3: Unlimited terminal scrollback with GPU acceleration (1M lines), full Dual-Panel Split View in Network Tools, enhanced real-time update verification, and maximum multiplatform stability.",
-    "version":  "1.2.3",
-    "release_date":  "2026-11-16"
+{
+    "platforms": {
+        "windows-x86_64": {
+            "url": "https://opterm.beznproject.com/downloads/OpTerm_1.3.2_x64-setup.exe",
+            "signature": "",
+            "sha256": "ab5f0b274793caaf142031ab6590091b999b8c6473b059d92fd4d1424b2736db",
+            "version": "1.3.2"
+        },
+        "linux-x86_64-deb": {
+            "url": "https://opterm.beznproject.com/downloads/OpTerm_1.2.5_amd64.deb",
+            "signature": "",
+            "sha256": "766ac880e8d4a20d8f4c478f6b6189b61debcabc2ec69795d296d8befc2226a1",
+            "version": "1.2.5"
+        },
+        "linux-x86_64-appimage": {
+            "url": "https://opterm.beznproject.com/downloads/OpTerm_1.2.5_amd64.AppImage",
+            "signature": "",
+            "sha256": "fd85f346ec2170d2460f18082604cb618ddff1bb873915b69c46b15b80d0e13a",
+            "version": "1.2.5"
+        },
+        "android-arm64": {
+            "url": "https://opterm.beznproject.com/downloads/OpTerm_1.2.3_arm64.apk",
+            "signature": "",
+            "sha256": "eb099094cdb9bc9c3ddc58a5e178ac13f94d4d926efe1f4e8543a49425bdf2f3",
+            "version": "1.2.3"
+        }
+    },
+    "changelog": "OpTerm Mobile Redesign: Native touch-optimized hub navigation, dedicated single-view subpages with top back button, contextual bottom bar only visible when terminals are active, full touch target sizing & responsive scaling.",
+    "version": "1.3.2",
+    "release_date": "2026-11-19"
 }

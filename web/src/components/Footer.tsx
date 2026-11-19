@@ -11,7 +11,7 @@ export const Footer: React.FC<FooterProps> = ({ navigate }) => {
         <div className="flex items-center space-x-2">
           <img src="/logo.png" alt="OpTerm" className="w-5 h-5 object-contain" />
           <span className="text-slate-300 font-semibold">OpTerm</span>
-          <span>&bull; Created &amp; Engineered by Bezn Project</span>
+          <span>&bull; Created &amp; Engineered by Bezn Technologies</span>
         </div>
 
         <div className="flex items-center space-x-5">
@@ -38,7 +38,7 @@ export const Footer: React.FC<FooterProps> = ({ navigate }) => {
           </button>
         </div>
 
-        <span className="font-mono text-[11px]">support@beznproject.com</span>
+        <span className="font-mono text-[11px]">support@bezn.me</span>
       </div>
     </footer>
   );
