@@ -6,6 +6,7 @@ pub mod sftp;
 pub mod net_tools;
 pub mod ai;
 pub mod updater;
+pub mod terminal;
 
 use std::sync::Arc;
 use tauri::{Manager, State};
@@ -28,6 +29,24 @@ pub struct AppServices {
     pub sftp: Arc<SftpManager>,
     pub net_tools: Arc<NetToolsManager>,
     pub ai: Arc<AiClient>,
+    pub terminal: terminal::TerminalManager,
+}
+
+#[tauri::command]
+fn terminal_get_snapshot(pane_id: String, state: State<'_, AppServices>) -> Result<terminal::TerminalSnapshot, String> {
+    state.terminal.snapshot(&pane_id).ok_or_else(|| format!("Terminal pane not found: {}", pane_id))
+}
+
+#[tauri::command]
+fn terminal_resize(pane_id: String, cols: usize, rows: usize, state: State<'_, AppServices>) -> Result<(), String> {
+    state.terminal.resize(&pane_id, cols, rows);
+    Ok(())
+}
+
+#[tauri::command]
+fn terminal_close(pane_id: String, state: State<'_, AppServices>) -> Result<(), String> {
+    state.terminal.close(&pane_id);
+    Ok(())
 }
 
 // === Vault Commands ===
@@ -755,7 +774,8 @@ pub fn run() {
                     panic!("Vault initialization error: {:?}", err);
                 }
             };
-            let ssh = Arc::new(SshManager::new(app_handle.clone(), vault.clone()));
+            let terminal = terminal::TerminalManager::new();
+            let ssh = Arc::new(SshManager::new(app_handle.clone(), vault.clone(), terminal.clone()));
             let forward = Arc::new(ForwardManager::new(vault.clone()));
             let sftp = Arc::new(SftpManager::new(vault.clone(), Some(app_handle.clone())));
             let net_tools = Arc::new(NetToolsManager::new(app_handle.clone()));
@@ -768,6 +788,7 @@ pub fn run() {
                 sftp,
                 net_tools,
                 ai,
+                terminal,
             });
 
             #[cfg(desktop)]
@@ -852,6 +873,9 @@ pub fn run() {
             lookup_dns,
             fetch_ai_models,
             query_ai_agent
+            ,terminal_get_snapshot,
+            terminal_resize,
+            terminal_close
         ])
         .run(tauri::generate_context!())
         .expect("error while running OpTerm desktop application");

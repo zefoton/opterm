@@ -113,15 +113,13 @@ export const TerminalWorkspace: React.FC = () => {
       {/* Split Pane Tree Workspace with 8px gap padding */}
       <div className="flex-1 relative overflow-hidden p-1">
         {tabs.map((tab) => {
-          const isActive = tab.id === activeTabId;
+          // Hidden terminal trees still consume PTY output and GPU contexts.
+          // Keep only the active tab mounted; the backend preserves its session.
+          if (tab.id !== activeTabId) return null;
           return (
             <div
               key={tab.id}
-              className={`absolute inset-1 transition-opacity duration-75 ${
-                isActive
-                  ? 'opacity-100 z-10 pointer-events-auto'
-                  : 'opacity-0 z-0 pointer-events-none'
-              }`}
+              className="absolute inset-1 z-10"
             >
               <SplitNodeRenderer node={tab.rootNode} />
             </div>

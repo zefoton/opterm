@@ -1,3 +1,4 @@
+use std::collections::VecDeque;
 use std::io::{Read, Write};
 use std::sync::Arc;
 use portable_pty::{native_pty_system, CommandBuilder, MasterPty, PtySize};
@@ -8,6 +9,7 @@ use tauri::{AppHandle, Emitter};
 
 use crate::models::HostConfig;
 use crate::vault::VaultManager;
+use crate::terminal::{TerminalManager, DEFAULT_SCROLLBACK};
 
 pub struct PaneSession {
     pub pane_id: String,
@@ -15,7 +17,7 @@ pub struct PaneSession {
     pub pty_master: Option<Box<dyn MasterPty + Send>>,
     pub pty_writer: Option<Box<dyn Write + Send>>,
     pub raw_history: String,
-    pub ring_buffer: Vec<String>,
+    pub ring_buffer: VecDeque<String>,
     pub is_connected: bool,
     pub cols: u16,
     pub rows: u16,
@@ -24,14 +26,16 @@ pub struct PaneSession {
 pub struct SshManager {
     app_handle: AppHandle,
     vault: Arc<VaultManager>,
+    terminal: TerminalManager,
     panes: Arc<Mutex<std::collections::HashMap<String, PaneSession>>>,
 }
 
 impl SshManager {
-    pub fn new(app_handle: AppHandle, vault: Arc<VaultManager>) -> Self {
+    pub fn new(app_handle: AppHandle, vault: Arc<VaultManager>, terminal: TerminalManager) -> Self {
         Self {
             app_handle,
             vault,
+            terminal,
             panes: Arc::new(Mutex::new(std::collections::HashMap::new())),
         }
     }
@@ -39,7 +43,7 @@ impl SshManager {
     pub async fn get_ring_buffer(&self, pane_id: &str) -> Vec<String> {
         let panes = self.panes.lock().await;
         if let Some(session) = panes.get(pane_id) {
-            session.ring_buffer.clone()
+            session.ring_buffer.iter().cloned().collect()
         } else {
             Vec::new()
         }
@@ -86,6 +90,8 @@ impl SshManager {
 
         let safe_cols = cols.max(20);
         let safe_rows = rows.max(5);
+
+        self.terminal.create(&pane_id, safe_cols as usize, safe_rows as usize, DEFAULT_SCROLLBACK);
 
         // Silent background OS distro probe if not yet identified
         if let Some(ref h) = host {
@@ -312,7 +318,7 @@ impl SshManager {
                     pty_master: Some(pair.master),
                     pty_writer: Some(writer),
                     raw_history: String::new(),
-                    ring_buffer: Vec::new(),
+                    ring_buffer: VecDeque::new(),
                     is_connected: true,
                     cols: safe_cols,
                     rows: safe_rows,
@@ -353,9 +359,11 @@ impl SshManager {
         let panes_out = self.panes.clone();
         let host_id_out = host_id.clone();
         let vault_out = self.vault.clone();
+        let terminal_out = self.terminal.clone();
 
         std::thread::spawn(move || {
-            let mut buf = [0u8; 8192];
+            // Generous 64KB read buffer to gracefully swallow massive bursts (cat log, compilations)
+            let mut buf = [0u8; 65536];
             let mut pending_utf8: Vec<u8> = Vec::with_capacity(8);
             let mut has_confirmed_connected = is_local;
 
@@ -414,47 +422,47 @@ impl SshManager {
                             continue;
                         }
 
+                        // Feed custom terminal emulator state
+                        terminal_out.process_bytes(&pane_id_out, text.as_bytes());
+
                         {
                             let mut panes = panes_out.blocking_lock();
                             if let Some(session) = panes.get_mut(&pane_id_out) {
                                 session.is_connected = true;
                                 session.raw_history.push_str(&text);
-                                // Unlimited history buffer (prevent arbitrary truncation up to 100MB)
-                                if session.raw_history.len() > 104_857_600 {
-                                    let mut cut = session.raw_history.len() - 104_857_600;
+                                // Generous 32 MB replay history buffer for massive output resilience
+                                const MAX_REPLAY_BYTES: usize = 32 * 1024 * 1024;
+                                if session.raw_history.len() > MAX_REPLAY_BYTES {
+                                    let mut cut = session.raw_history.len() - MAX_REPLAY_BYTES;
                                     while cut < session.raw_history.len() && !session.raw_history.is_char_boundary(cut) {
                                         cut += 1;
                                     }
                                     session.raw_history = session.raw_history.split_off(cut);
                                 }
                                 for line in text.lines() {
-                                    session.ring_buffer.push(line.to_string());
-                                    if session.ring_buffer.len() > 1000 {
-                                        session.ring_buffer.remove(0);
+                                    session.ring_buffer.push_back(line.to_string());
+                                    if session.ring_buffer.len() > 2000 {
+                                        session.ring_buffer.pop_front();
                                     }
                                 }
                             }
                         }
 
                         let _ = app_handle_out.emit(&format!("pty-output-{}", pane_id_out), &text);
+
+                        // Only evaluate authentication errors BEFORE the interactive shell prompt is confirmed!
                         if !has_confirmed_connected {
                             let lower = text.to_lowercase();
-                            let is_ssh_err = lower.contains("permission denied")
+                            let is_ssh_err = lower.contains("permission denied (publickey")
                                 || lower.contains("authentication failed")
                                 || lower.contains("connection refused")
-                                || lower.contains("connection timed out")
                                 || lower.contains("host key verification failed")
                                 || lower.contains("could not resolve hostname")
-                                || lower.contains("operation timed out")
-                                || lower.contains("too many authentication failures")
                                 || lower.contains("kex_exchange_identification")
-                                || lower.contains("ssh: connect to host")
-                                || lower.contains("load key");
+                                || lower.contains("ssh: connect to host");
                             if is_ssh_err {
                                 let _ = app_handle_out.emit(&format!("pty-status-{}", pane_id_out), "error");
                             } else {
-                                // Wait until authentic prompt or substantial shell output arrives
-                                // Check for common shell prompt terminators ($, #, %, >, @) or banner text
                                 let trimmed = text.trim();
                                 let has_prompt = trimmed.ends_with('$')
                                     || trimmed.ends_with('#')
@@ -465,7 +473,7 @@ impl SshManager {
                                     || trimmed.contains("Welcome to")
                                     || trimmed.contains("Linux");
 
-                                if has_prompt && !trimmed.is_empty() {
+                                if (has_prompt && !trimmed.is_empty()) || is_local {
                                     has_confirmed_connected = true;
                                     let _ = app_handle_out.emit(&format!("pty-status-{}", pane_id_out), "connected");
                                 }
@@ -513,6 +521,7 @@ impl SshManager {
         let safe_cols = cols.max(20);
         let safe_rows = rows.max(5);
         let mut panes = self.panes.lock().await;
+        self.terminal.resize(pane_id, safe_cols as usize, safe_rows as usize);
         if let Some(session) = panes.get_mut(pane_id) {
             session.cols = safe_cols;
             session.rows = safe_rows;
@@ -531,6 +540,7 @@ impl SshManager {
     pub async fn close_session(&self, pane_id: &str) -> Result<()> {
         let mut panes = self.panes.lock().await;
         panes.remove(pane_id);
+        self.terminal.close(pane_id);
         Ok(())
     }
 

@@ -13,7 +13,7 @@
                       "windows-x86_64":  {
                                              "url":  "https://opterm.beznproject.com/downloads/OpTerm_1.2.3_x64-setup.exe",
                                              "signature":  "",
-                                             "sha256":  "e60fb12bce07f9f20e6884e704968cc4c221f1d340703e5456a23fe8292eb4db"
+                                             "sha256":  "163be0aa07b3e0d0214b82679ed4286a894d573361a582294b53577ff2542ffc"
                                          },
                       "linux-x86_64-deb":  {
                                                "url":  "https://opterm.beznproject.com/downloads/OpTerm_1.2.3_amd64.deb",

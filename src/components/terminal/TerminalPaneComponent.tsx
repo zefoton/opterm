@@ -131,6 +131,8 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
     let unlistenData: (() => void) | null = null;
     let unlistenStatus: (() => void) | null = null;
     let rafId: number | null = null;
+    let resizeTimer: number | null = null;
+    let telemetryRafId: number | null = null;
 
     const activeTheme = getTerminalTheme(settings.theme);
 
@@ -141,7 +143,7 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
       letterSpacing: 0,
       cursorStyle: settings.cursorStyle || 'block',
       cursorBlink: settings.cursorBlink ?? true,
-      scrollback: settings.scrollbackLimit === 0 ? 1000000 : (settings.scrollbackLimit || 500000),
+      scrollback: Math.min(Math.max(settings.scrollbackLimit || 5000, 100), 100000),
       allowProposedApi: true,
       convertEol: false,
       customGlyphs: true,
@@ -244,6 +246,19 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
     containerDom?.addEventListener('wheel', handleWheelZoom, { passive: false });
 
     const ringLines: string[] = [];
+    const pendingLogLines: string[] = [];
+    const flushTelemetry = () => {
+      telemetryRafId = null;
+      if (isDisposed) return;
+      if (pendingLogLines.length > 0) {
+        const lines = pendingLogLines.splice(0, pendingLogLines.length);
+        setConnLogs((prev) => [...prev.slice(-30), ...lines]);
+      }
+      updatePaneBuffer(paneId, hostName, ringLines.slice());
+    };
+    const scheduleTelemetry = () => {
+      if (telemetryRafId === null) telemetryRafId = requestAnimationFrame(flushTelemetry);
+    };
 
     // Synchronize xterm.js dimensions with DOM container and notify backend PTY
     const syncDimensions = (notifyBackend = true): { cols: number; rows: number } => {
@@ -263,7 +278,11 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
       const cols = Math.max(term.cols || 80, 20);
       const rows = Math.max(term.rows || 24, 5);
       if (notifyBackend) {
-        TauriIpcService.resizePty(paneId, cols, rows).catch(() => {});
+        if (resizeTimer !== null) window.clearTimeout(resizeTimer);
+        resizeTimer = window.setTimeout(() => {
+          resizeTimer = null;
+          TauriIpcService.resizePty(paneId, cols, rows).catch(() => {});
+        }, 80);
       }
       return { cols, rows };
     };
@@ -299,34 +318,27 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
           setStatusText('connecting');
         } else if (status === 'disconnected') {
           setStatusText('disconnected');
+        } else if (status === 'error') {
+          setStatusText('disconnected');
+          setLastError('SSH session encountered an error or failed to authenticate');
         }
       });
 
       unlistenData = await TauriIpcService.listenPtyOutput(paneId, (data: string) => {
         if (isDisposed) return;
 
-        const isSshError =
-          /Permission denied|Authentication failed|Connection refused|Connection timed out|Host key verification failed|Could not resolve hostname|Operation timed out|Too many authentication failures|kex_exchange_identification|ssh: connect to host|Load key|\[OpTerm Error\]/i.test(
-            data
-          );
-
-        if (isSshError) {
-          const match = data.match(
-            /(?:Permission denied|Authentication failed|Connection refused|Connection timed out|Host key verification failed|Could not resolve hostname|Operation timed out|Too many authentication failures|kex_exchange_identification|ssh: connect to host|Load key|Failed to spawn)[^\r\n]*/i
-          );
-          setLastError(match ? match[0].trim() : 'Authentication failed or connection refused');
-          setStatusText('disconnected');
-        } else if (isLocalHost) {
-          // Local shell connects immediately
+        // If local shell emits anything, mark connected
+        if (isLocalHost && statusText !== 'connected') {
           if (!data.includes('[Session disconnected]') && data.trim().length > 0) {
             setStatusText('connected');
             setDismissedError(false);
           }
         }
-        // For remote SSH, statusText stays 'connecting' until Rust backend emits 'connected' via pty-status event once real prompt is reached!
 
+        // Direct stream to xterm.js WebGL canvas (high-speed raw bytes)
         term.write(data);
 
+        // Background AI telemetry buffer sampling (capped)
         const lines = data.split(/\r?\n/);
         const cleanLines: string[] = [];
         for (const l of lines) {
@@ -334,13 +346,13 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
           if (clean) {
             cleanLines.push(clean);
             ringLines.push(clean);
-            if (ringLines.length > 100) ringLines.shift();
+            if (ringLines.length > 200) ringLines.shift();
           }
         }
         if (cleanLines.length > 0) {
-          setConnLogs((prev) => [...prev.slice(-30), ...cleanLines]);
+          pendingLogLines.push(...cleanLines);
         }
-        updatePaneBuffer(paneId, hostName, [...ringLines]);
+        scheduleTelemetry();
       });
 
       try {
@@ -415,6 +427,8 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
     return () => {
       isDisposed = true;
       if (rafId !== null) cancelAnimationFrame(rafId);
+      if (resizeTimer !== null) window.clearTimeout(resizeTimer);
+      if (telemetryRafId !== null) cancelAnimationFrame(telemetryRafId);
       containerDom?.removeEventListener('wheel', handleWheelZoom);
       resizeObserver.disconnect();
       dataDisposable.dispose();
