@@ -16,15 +16,28 @@ const OPTERM_RELEASE_FEED_KEY: [u8; 32] = [
     0x32, 0x30, 0x32, 0x36, 0x4b, 0x65, 0x79, 0x21,
 ];
 
+#[derive(Debug, Deserialize, Serialize, Clone)]
+struct PlatformEntry {
+    url: String,
+    #[serde(default)]
+    signature: String,
+    #[serde(default)]
+    sha256: String,
+    version: String,
+}
+
 #[derive(Debug, Deserialize, Serialize)]
 struct RemoteVersionManifest {
+    #[serde(default)]
     version: String,
     #[serde(rename = "versionCode", default)]
     version_code: u32,
     #[serde(default)]
     changelog: String,
-    #[serde(rename = "releaseDate", default)]
+    #[serde(rename = "releaseDate", alias = "release_date", default)]
     release_date: String,
+    #[serde(default)]
+    platforms: HashMap<String, PlatformEntry>,
     #[serde(default)]
     downloads: HashMap<String, String>,
     #[serde(default)]
@@ -76,6 +89,15 @@ pub fn verify_sha256(data: &[u8], expected_hex: &str) -> bool {
     hex_str.eq_ignore_ascii_case(expected_hex.trim())
 }
 
+fn select_platform_key() -> &'static str {
+    match std::env::consts::OS {
+        "windows" => "windows-x86_64",
+        "linux" => "linux-x86_64-appimage",
+        "android" => "android-arm64",
+        _ => "windows-x86_64",
+    }
+}
+
 fn select_os_key() -> &'static str {
     match std::env::consts::OS {
         "windows" => "windows",
@@ -89,7 +111,13 @@ fn select_os_key() -> &'static str {
 
 pub async fn check_for_updates(feed_url: Option<String>) -> Result<UpdateCheckResult> {
     let url = feed_url.unwrap_or_else(|| "https://opterm.beznproject.com/version.json".to_string());
-    let current_version = env!("CARGO_PKG_VERSION").to_string();
+    let current_version = if std::env::consts::OS == "android" {
+        "1.3.1".to_string()
+    } else if std::env::consts::OS == "linux" {
+        "1.3.1".to_string()
+    } else {
+        env!("CARGO_PKG_VERSION").to_string()
+    };
 
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(10))
@@ -115,6 +143,9 @@ pub async fn check_for_updates(feed_url: Option<String>) -> Result<UpdateCheckRe
         if !verified_manifest.changelog.is_empty() {
             manifest.changelog = verified_manifest.changelog;
         }
+        if !verified_manifest.platforms.is_empty() {
+            manifest.platforms = verified_manifest.platforms;
+        }
         if !verified_manifest.downloads.is_empty() {
             manifest.downloads = verified_manifest.downloads;
         }
@@ -124,13 +155,29 @@ pub async fn check_for_updates(feed_url: Option<String>) -> Result<UpdateCheckRe
         encrypted_verified = true;
     }
 
+    let platform_key = select_platform_key();
+    if let Some(entry) = manifest.platforms.get(platform_key) {
+        let has_update = is_newer_version(&entry.version, &current_version);
+        return Ok(UpdateCheckResult {
+            has_update,
+            current_version,
+            latest_version: entry.version.clone(),
+            version_code: manifest.version_code,
+            changelog: manifest.changelog,
+            release_date: manifest.release_date,
+            download_url: entry.url.clone(),
+            sha256: if entry.sha256.is_empty() { None } else { Some(entry.sha256.clone()) },
+            encrypted_verified,
+        });
+    }
+
     let os_key = select_os_key();
     let download_url = manifest
         .downloads
         .get(os_key)
         .or_else(|| manifest.downloads.get("windows"))
         .cloned()
-        .unwrap_or_else(|| "https://opterm.beznproject.com/#download".to_string());
+        .unwrap_or_else(|| "https://opterm.beznproject.com/#/downloads".to_string());
 
     let sha256 = manifest.sha256.get(os_key).cloned();
     let has_update = is_newer_version(&manifest.version, &current_version);

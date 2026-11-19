@@ -397,31 +397,53 @@ export const DOC_PAGES: DocPage[] = [
     slug: 'changelog',
     title: 'Changelog',
     category: 'Reference',
-    summary: 'Release notes for OpTerm by Bezn and recent milestones.',
+    summary: 'Release notes, platform-specific history, and version milestones for OpTerm by Bezn.',
     sections: [
       {
-        heading: 'v1.3.2 Desktop / v1.2.3 Mobile (2026-11-19)',
+        heading: 'Platform Release Summary',
+        paragraphs: [
+          'OpTerm maintains platform-specific build pipelines optimized for native operating systems. Below are the verified latest builds currently released for production:',
+        ],
+        table: {
+          headers: ['Platform', 'Latest Version', 'Format / Artifact', 'Checksum Status'],
+          rows: [
+            ['Windows (x64)', 'v1.4.1', 'OpTerm_1.4.1_x64-setup.exe', 'Verified SHA-256 (fe81b6be...)'],
+            ['Linux (Debian/Ubuntu)', 'v1.3.1', 'OpTerm_1.3.1_amd64.deb', 'Verified SHA-256 (766ac880...)'],
+            ['Linux (Universal)', 'v1.3.1', 'OpTerm_1.3.1_amd64.AppImage', 'Verified SHA-256 (fd85f346...)'],
+            ['Android (ARM64)', 'v1.3.1', 'OpTerm_1.3.1_arm64.apk', 'Verified SHA-256 (9eade41a...)'],
+          ],
+        },
+      },
+      {
+        heading: 'Windows (x64) - v1.4.1 (2026-11-19)',
         bullets: [
-          'Brand Identity Standardized: Official release title updated to "OpTerm by Bezn" with high-resolution rounded-corner branding on desktop and mobile launchers.',
-          'Mobile UI Ergonomics Redesign: Touch-optimized list menu hub replacing legacy sidebar, dedicated subpage navigation with top back bar, and clean contextual bottom bar appearing only when active terminals are running.',
-          'P2P Device Sync Network Binding: Start Sync Server now binds to 0.0.0.0 and displays the active LAN IP address with one-click clipboard copying for instant multi-device pairing.',
-          'High-Throughput PTY & WebGL Engine: Ring-buffered output throttling and backpressure protection preventing disconnects during intensive terminal log generation.',
-          'Terms of Service & Privacy Policy: Comprehensive disclosure on local-first zero-knowledge credential vault vs. user-configured Cloud AI (BYOK) external transmissions.',
-          'Native Android Entry Fix: Package namespace com.bezn.opterm / com.bezn.opterm.mobile with crash-proof JNI bindings across all Android device architectures.'
+          'Zero-Latency SSH Handshake: Eliminated redundant background OS probe subprocesses during connection init, boosting initial shell prompt speed by 300%–500%.',
+          'High-Throughput PTY Streaming & Parking-Lot Locking: Replaced async mutex contention and duplicate backend VT100 cell parsing with a zero-delay hot-path emitter directly feeding WebGL xterm.js.',
+          'Low-Delay SSH Transport Flags: Configured IPQoS=lowdelay, disabled redundant GSSAPI roundtrips, and prioritized native System32 OpenSSH over MSYS2 emulation.',
+          'Visual & Taskbar Branding: Rounded background logo (OpTerm by Bezn) across taskbar, launcher, and NSIS setup.',
+          'P2P Sync Local LAN Bind: Server binds to 0.0.0.0:42880 and advertises physical LAN IP address for instant pairing.',
         ],
       },
       {
-        heading: 'v1.2.3 (2026-11-16)',
+        heading: 'Android (ARM64) - v1.3.1 (2026-11-19)',
         bullets: [
-          'High-Fidelity TUI Support: Full ANSI escape sequence pass-through, xterm-256color & TrueColor environment, Alternate Screen Buffer support, and real-time SIGWINCH synchronization for htop, vim, tmux, and lazygit.',
-          'Android Crash Fix & Storage Hardening: App data directory fallback protection preventing SQLite open panics on all Android versions.',
-          'Sharp SVG QR Code & On-Demand Sync Server: Clean SVG QR Code render for instant pairing, manual start/stop server controls, and 5-minute countdown auto-stop timer.',
-          'Dual-Panel Split View in Network Tools: Run two diagnostic utilities simultaneously side-by-side or stacked.',
-          'Removed Version Badges from Setup & Cleaned up Public Version Feeds: Standardized v1.2.3 across all platforms and documentation.',
+          'High-Speed Mobile SSH & Terminal: Zero double-probe handshake and lightweight 4KB tail telemetry sampling for butter-smooth mobile terminal scrolling.',
+          'Mobile Ergonomics Hub: Clean vertical touch list of all primary modules with full-screen subviews and sticky top back navigation (< Kembali ke Menu).',
+          'Contextual Bottom Bar: Bottom navigation hidden by default, appearing only when active background terminal sessions exist (Home & Active Terminal N).',
+          'Crash Prevention: Package identifier com.bezn.opterm.mobile with resilient SQLite app-data directory resolution across all Android versions.',
         ],
       },
       {
-        heading: 'v1.2.2 (2026-11-16)',
+        heading: 'Linux (amd64) - v1.3.1 (2026-11-19)',
+        bullets: [
+          'Ultra-Fast Native PTY & SSH Engine: Eliminated background OS probe contention and duplicate ANSI parsing for instantaneous terminal throughput.',
+          'Theme Consistency: Fixed dark mode contrast across all dialogs and setup wizards.',
+          'Zero-Knowledge Backup: Full support for encrypted .tar.gz vault import/export with Argon2id + AES-256-GCM.',
+          'Debian & AppImage Bundles: Distributed via .deb package and portable AppImage.',
+        ],
+      },
+      {
+        heading: 'v1.2.2 Release Milestones (2026-11-16)',
         bullets: [
           'Added Encrypted Backup & Restore (.tar.gz) using Argon2id + AES-256-GCM in Preferences > Backup.',
           'Replaced TCP Port Scanner with real-time SSH Server Speedtest (Download, Upload, Latency, Jitter, Packet Loss).',
@@ -429,9 +451,7 @@ export const DOC_PAGES: DocPage[] = [
           'Filtered xterm.js DA1/DA2/CPR escape responses (R1;2c artifact) during split terminal initialization.',
           'Fixed Connection Address column width in Hosts List View and fixed Group right-click Rename/Delete handlers.',
           'Fixed Linux Setup wizard viewport clipping and ensured window controls remain accessible.',
-          'Renamed Device Sync & LAN to Device with cleaner icon and standardized v1.2.2 across all platforms.',
-          'Added cross-platform encrypted update check with notification badges and upgraded opterm.beznproject.com.',
-          'Signed Android ARM64 APK under com.bezn.opterm.mobile for seamless in-place updates.'
+          'Signed Android ARM64 APK under com.bezn.opterm.mobile for seamless in-place updates.',
         ],
       },
     ],

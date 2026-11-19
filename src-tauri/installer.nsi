@@ -32,10 +32,10 @@ ${StrLoc}
 
 !define WEBVIEW2APPGUID "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 
-!define MANUFACTURER "bezn"
+!define MANUFACTURER "Bezn Technologies"
 !define PRODUCTNAME "OpTerm"
-!define VERSION "1.3.2"
-!define VERSIONWITHBUILD "1.3.2.0"
+!define VERSION "1.4.1"
+!define VERSIONWITHBUILD "1.4.1.0"
 !define HOMEPAGE ""
 !define INSTALLMODE "currentUser"
 !define LICENSE "D:\0Nafiurohman-Disk\bezn\opterm\src-tauri\LICENSE.txt"
@@ -88,7 +88,7 @@ VIAddVersionKey "LegalCopyright" "${COPYRIGHT}"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "CompanyName" "Bezn Technologies"
-VIAddVersionKey "OriginalFilename" "OpTerm_1.3.2_x64-setup.exe"
+VIAddVersionKey "OriginalFilename" "OpTerm_1.4.1_x64-setup.exe"
 VIAddVersionKey "InternalName" "OpTerm"
 VIAddVersionKey "LegalTrademarks" "Bezn Technologies"
 

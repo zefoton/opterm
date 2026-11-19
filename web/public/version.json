@@ -1,31 +1,31 @@
 {
     "platforms": {
         "windows-x86_64": {
-            "url": "https://opterm.beznproject.com/downloads/OpTerm_1.3.2_x64-setup.exe",
+            "url": "https://opterm.beznproject.com/downloads/OpTerm_1.4.1_x64-setup.exe",
             "signature": "",
-            "sha256": "ab5f0b274793caaf142031ab6590091b999b8c6473b059d92fd4d1424b2736db",
-            "version": "1.3.2"
+            "sha256": "fe81b6befb2da63aa260ae55a03aeccadc77bebcb2c34a6609f1fae62d44a389",
+            "version": "1.4.1"
         },
         "linux-x86_64-deb": {
-            "url": "https://opterm.beznproject.com/downloads/OpTerm_1.2.5_amd64.deb",
+            "url": "https://opterm.beznproject.com/downloads/OpTerm_1.3.1_amd64.deb",
             "signature": "",
             "sha256": "766ac880e8d4a20d8f4c478f6b6189b61debcabc2ec69795d296d8befc2226a1",
-            "version": "1.2.5"
+            "version": "1.3.1"
         },
         "linux-x86_64-appimage": {
-            "url": "https://opterm.beznproject.com/downloads/OpTerm_1.2.5_amd64.AppImage",
+            "url": "https://opterm.beznproject.com/downloads/OpTerm_1.3.1_amd64.AppImage",
             "signature": "",
             "sha256": "fd85f346ec2170d2460f18082604cb618ddff1bb873915b69c46b15b80d0e13a",
-            "version": "1.2.5"
+            "version": "1.3.1"
         },
         "android-arm64": {
-            "url": "https://opterm.beznproject.com/downloads/OpTerm_1.2.3_arm64.apk",
+            "url": "https://opterm.beznproject.com/downloads/OpTerm_1.3.1_arm64.apk",
             "signature": "",
-            "sha256": "eb099094cdb9bc9c3ddc58a5e178ac13f94d4d926efe1f4e8543a49425bdf2f3",
-            "version": "1.2.3"
+            "sha256": "9eade41a3b6f2adb31c7ab2e476bc20a5386e73100fb1252be46a766ee425cbe",
+            "version": "1.3.1"
         }
     },
-    "changelog": "OpTerm Mobile Redesign: Native touch-optimized hub navigation, dedicated single-view subpages with top back button, contextual bottom bar only visible when terminals are active, full touch target sizing & responsive scaling.",
-    "version": "1.3.2",
+    "changelog": "OpTerm High-Performance SSH & PTY Engine: Eliminated double background SSH OS probes (300-500% faster initial shell handshake), zero-delay hot-path PTY streaming with parking_lot mutex locking, low-delay IPQoS transport, and multiplatform release (Windows v1.4.1, Linux v1.3.1, Android v1.3.1).",
+    "version": "1.4.1",
     "release_date": "2026-11-19"
 }

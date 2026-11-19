@@ -327,6 +327,9 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
       unlistenData = await TauriIpcService.listenPtyOutput(paneId, (data: string) => {
         if (isDisposed) return;
 
+        // Direct stream to xterm.js WebGL canvas immediately (zero-delay hot path)
+        term.write(data);
+
         // If local shell emits anything, mark connected
         if (isLocalHost && statusText !== 'connected') {
           if (!data.includes('[Session disconnected]') && data.trim().length > 0) {
@@ -335,22 +338,18 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
           }
         }
 
-        // Direct stream to xterm.js WebGL canvas (high-speed raw bytes)
-        term.write(data);
-
-        // Background AI telemetry buffer sampling (capped)
-        const lines = data.split(/\r?\n/);
-        const cleanLines: string[] = [];
-        for (const l of lines) {
-          const clean = l.replace(/\x1b\[[0-9;]*[a-zA-Z]/g, '').trim();
+        // Fast lightweight tail sampling for AI telemetry (cap to last 4KB to prevent main-thread blocking on huge dumps)
+        const sample = data.length > 4096 ? data.slice(-4096) : data;
+        const lines = sample.split(/\r?\n/);
+        for (let i = 0; i < lines.length; i++) {
+          const clean = lines[i].replace(/\x1b\[[0-9;]*[a-zA-Z]/g, '').trim();
           if (clean) {
-            cleanLines.push(clean);
             ringLines.push(clean);
-            if (ringLines.length > 200) ringLines.shift();
+            if (ringLines.length > 150) ringLines.shift();
+            if (pendingLogLines.length < 30) {
+              pendingLogLines.push(clean);
+            }
           }
-        }
-        if (cleanLines.length > 0) {
-          pendingLogLines.push(...cleanLines);
         }
         scheduleTelemetry();
       });

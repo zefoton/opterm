@@ -1,37 +1,69 @@
 import React from 'react';
-import {
-  Terminal,
-  Server,
-  FolderGit2,
-  KeyRound,
-  Code2,
-  ArrowRightLeft,
-  ShieldCheck,
-  MonitorSmartphone,
-  Sparkles,
-  Archive,
-  Gauge,
-  ArrowRight,
-} from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import {
   ArchitectureIllustration,
-  EncryptionIllustration,
   SpeedtestIllustration,
   PortForwardIllustration,
+  EncryptionIllustration,
 } from '../components/Illustrations';
+import {
+  HostsWorkspacesIllustration,
+  AsyncHandshakeIllustration,
+  SftpIllustration,
+  KeychainIllustration,
+  SnippetsIllustration,
+  KnownHostsIllustration,
+  DeviceSyncIllustration,
+  AiAssistantIllustration,
+} from '../components/FeatureIllustrations';
 
 interface FeaturesPageProps {
   navigate: (path: string) => void;
 }
 
 export const FeaturesPage: React.FC<FeaturesPageProps> = ({ navigate }) => {
-  const spotlights = [
+  const allFeatures = [
     {
       eyebrow: 'WORKSPACE & MULTIPLEXING',
       title: 'WebGL Multi-Split Terminal & Hosts Management',
       desc: 'Organize servers in Grid or List view with full Connection Address visibility, right-click group management, auto OS distro detection, and multi-server Workspaces. Split panes vertically or horizontally with 60 FPS WebGL rendering, Broadcast Input, Local Shell, and Ctrl+Shift+C / Ctrl+Shift+V.',
       docSlug: 'terminal',
       visual: <ArchitectureIllustration />,
+    },
+    {
+      eyebrow: 'SERVER INFRASTRUCTURE',
+      title: 'Hosts, Groups & Workspaces',
+      desc: 'Manage hundreds of server nodes with structured tag groups, detailed IP/port display, customizable colors, and multi-select workspace launches to open complex multi-node environments in a single click.',
+      docSlug: 'hosts-groups',
+      visual: <HostsWorkspacesIllustration />,
+    },
+    {
+      eyebrow: 'ASYNC HANDSHAKE',
+      title: 'In-Terminal Async Handshake & Inline Recovery',
+      desc: 'Persistent non-blocking connection overlays keep you informed while SSH key exchange and ConPTY initialization proceed. If authentication fails, recover instantly with inline credential retries without losing terminal context.',
+      docSlug: 'quick-start',
+      visual: <AsyncHandshakeIllustration />,
+    },
+    {
+      eyebrow: 'REMOTE FILE MANAGEMENT',
+      title: 'Dual-Pane SFTP Manager',
+      desc: 'Seamless dual-panel file management between local filesystem and remote SSH servers. Features 64KB high-throughput streaming, recursive directory transfers, octal chmod permission editing, and touch-optimized mobile tabs.',
+      docSlug: 'sftp',
+      visual: <SftpIllustration />,
+    },
+    {
+      eyebrow: 'CREDENTIAL SECURITY',
+      title: 'SSH Keychain with Zero-Knowledge Encryption',
+      desc: 'Securely generate and store Ed25519 and RSA 4096-bit keys encrypted under XChaCha20-Poly1305. Private keys are never written in plaintext to disk and are strictly zeroized in memory upon process drop.',
+      docSlug: 'ssh-keychain',
+      visual: <KeychainIllustration />,
+    },
+    {
+      eyebrow: 'PRODUCTIVITY',
+      title: 'Command Snippets & 1-Click Execution',
+      desc: 'Save frequently used maintenance scripts, Docker commands, and log queries with custom tags. Insert snippets directly into active terminal panes or execute immediately with a single keystroke.',
+      docSlug: 'snippets',
+      visual: <SnippetsIllustration />,
     },
     {
       eyebrow: 'NETWORK DIAGNOSTICS',
@@ -43,85 +75,37 @@ export const FeaturesPage: React.FC<FeaturesPageProps> = ({ navigate }) => {
     {
       eyebrow: 'ENCRYPTED TUNNELING',
       title: 'Local, Remote & Dynamic SOCKS5 Port Forwarding',
-      desc: 'Route internal databases, admin dashboards, or proxy traffic securely through SSH-2.0 tunnels (-L, -R, -D) with live tunnel status monitoring.',
+      desc: 'Route internal databases, admin dashboards, or proxy traffic securely through SSH-2.0 tunnels (-L, -R, -D) with live tunnel status monitoring and background daemon supervision.',
       docSlug: 'port-forwarding',
       visual: <PortForwardIllustration />,
     },
     {
+      eyebrow: 'INTEGRITY & TRUST',
+      title: 'Known Hosts Anti-MITM Verification',
+      desc: 'Cryptographic fingerprint verification prevents Man-in-the-Middle attacks. Any unexpected change in a remote server host key triggers an immediate hard block and visual security audit alert.',
+      docSlug: 'known-hosts',
+      visual: <KnownHostsIllustration />,
+    },
+    {
+      eyebrow: 'CROSS-PLATFORM SYNC',
+      title: 'P2P Device Sync & Mobile Android Client',
+      desc: 'Pair desktop and mobile devices via encrypted local-network P2P sync binding on 0.0.0.0:42880. Transfer host profiles and keys seamlessly via time-based OTP and QR code without central cloud relay.',
+      docSlug: 'device-sync',
+      visual: <DeviceSyncIllustration />,
+    },
+    {
       eyebrow: 'ZERO-KNOWLEDGE BACKUP',
       title: 'Encrypted .tar.gz Vault Backup & Restore',
-      desc: 'Bundle all hosts, groups, SSH keys, snippets, workspaces, and known hosts into a portable .tar.gz archive sealed with Argon2id + AES-256-GCM.',
+      desc: 'Bundle all hosts, groups, SSH keys, snippets, workspaces, and known hosts into a portable .tar.gz archive sealed with Argon2id + AES-256-GCM authenticated encryption.',
       docSlug: 'backup-restore',
       visual: <EncryptionIllustration />,
     },
-  ];
-
-  const compactCapabilities = [
     {
-      icon: Server,
-      title: 'Hosts, Groups & Workspaces',
-      desc: 'Grid & List views, full username@ip:port display, and multi-select workspace launches.',
-      docSlug: 'hosts-groups',
-    },
-    {
-      icon: Terminal,
-      title: 'In-Terminal Async Handshake',
-      desc: 'Persistent connecting overlay until shell prompt is ready, with inline credential retry.',
-      docSlug: 'quick-start',
-    },
-    {
-      icon: FolderGit2,
-      title: 'Dual-Pane SFTP Manager',
-      desc: 'Local & remote file transfers, chmod permissions, and swipeable mobile tabs.',
-      docSlug: 'sftp',
-    },
-    {
-      icon: KeyRound,
-      title: 'SSH Keychain',
-      desc: 'Ed25519 & RSA key storage with SHA-256 fingerprints and memory zeroization.',
-      docSlug: 'ssh-keychain',
-    },
-    {
-      icon: Code2,
-      title: 'Command Snippets',
-      desc: 'Reusable tagged commands ready to copy or execute inside active terminal panes.',
-      docSlug: 'snippets',
-    },
-    {
-      icon: ArrowRightLeft,
-      title: 'Port Forwarding',
-      desc: 'Local (-L), Remote (-R), and Dynamic SOCKS5 (-D) tunnels with instant toggle.',
-      docSlug: 'port-forwarding',
-    },
-    {
-      icon: Gauge,
-      title: 'Server Speedtest',
-      desc: 'Live Download, Upload, Latency, Jitter, and Packet Loss over SSH.',
-      docSlug: 'network-tools',
-    },
-    {
-      icon: ShieldCheck,
-      title: 'Known Hosts Anti-MITM',
-      desc: 'Grid & List fingerprint verification that blocks unexpected host key changes.',
-      docSlug: 'known-hosts',
-    },
-    {
-      icon: MonitorSmartphone,
-      title: 'Device Sync & Mobile',
-      desc: 'OPT-XXXXXXXX device identity, QR/OTP pairing, and signed Android APK.',
-      docSlug: 'device-sync',
-    },
-    {
-      icon: Archive,
-      title: 'AEAD .tar.gz Backup',
-      desc: 'Argon2id + AES-256-GCM encrypted vault export and one-step restore.',
-      docSlug: 'backup-restore',
-    },
-    {
-      icon: Sparkles,
-      title: 'OpTerm AI Assistant',
-      desc: 'Gemini, Claude, OpenAI, and Ollama integration with safe Action Cards.',
+      eyebrow: 'AGENTIC AI ASSISTANCE',
+      title: 'OpTerm AI Assistant (BYOK)',
+      desc: 'Connect Gemini, Claude, OpenAI, or local Ollama instances directly. AI reads sanitized terminal context and generates executable Action Cards that require explicit operator approval before running.',
       docSlug: 'ai-assistant',
+      visual: <AiAssistantIllustration />,
     },
   ];
 
@@ -145,9 +129,9 @@ export const FeaturesPage: React.FC<FeaturesPageProps> = ({ navigate }) => {
         </div>
       </section>
 
-      {/* Alternating Illustrated Feature Spotlights */}
+      {/* Alternating Illustrated Feature Spotlights (Zig-Zag for ALL Features) */}
       <section className="max-w-6xl mx-auto px-6 py-16 space-y-20">
-        {spotlights.map((item, idx) => (
+        {allFeatures.map((item, idx) => (
           <div
             key={item.title}
             className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center"
@@ -179,42 +163,6 @@ export const FeaturesPage: React.FC<FeaturesPageProps> = ({ navigate }) => {
             </div>
           </div>
         ))}
-      </section>
-
-      {/* Complete Feature Index */}
-      <section className="border-t border-slate-800/80 bg-slate-950/60 py-16 px-6">
-        <div className="max-w-6xl mx-auto space-y-8">
-          <div className="space-y-1">
-            <h2 className="text-xl font-bold text-white">Complete Feature Index</h2>
-            <p className="text-xs text-slate-400">
-              Click any module to open its step-by-step documentation guide.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {compactCapabilities.map((c) => {
-              const Icon = c.icon;
-              return (
-                <button
-                  key={c.title}
-                  type="button"
-                  onClick={() => navigate(`/docs/${c.docSlug}`)}
-                  className="p-4 rounded-xl bg-slate-900/70 border border-slate-800 hover:border-emerald-500/40 text-left flex items-start space-x-3.5 transition-colors cursor-pointer group"
-                >
-                  <div className="w-8 h-8 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0 mt-0.5">
-                    <Icon className="w-4 h-4" />
-                  </div>
-                  <div className="space-y-1">
-                    <div className="text-xs font-semibold text-white group-hover:text-emerald-400 transition-colors">
-                      {c.title}
-                    </div>
-                    <p className="text-[11px] text-slate-400 leading-relaxed">{c.desc}</p>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </div>
       </section>
     </main>
   );

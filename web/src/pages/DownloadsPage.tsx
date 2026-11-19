@@ -1,67 +1,78 @@
 import React, { useEffect, useState } from 'react';
 import { Monitor, Server, Smartphone, Download, CheckCircle2, Shield, Copy, Check } from 'lucide-react';
 
+interface PlatformManifest {
+  url: string;
+  signature: string;
+  sha256: string;
+  version: string;
+}
+
 interface VersionManifest {
   version: string;
-  releaseDate: string;
+  release_date?: string;
+  releaseDate?: string;
   changelog: string;
-  sha256?: Record<string, string>;
+  platforms?: Record<string, PlatformManifest>;
 }
 
 export const DownloadsPage: React.FC = () => {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
-  const [manifest, setManifest] = useState<VersionManifest>({
-    version: '1.2.3',
-    releaseDate: '2026-11-16',
-    changelog:
-      'Pure TUI terminal stability, Android APK crash fix, SVG QR Code with countdown sync server, and Dual-Panel Split View in Network Tools.',
-  });
+  const [manifest, setManifest] = useState<VersionManifest | null>(null);
 
   useEffect(() => {
     fetch('/version.json')
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (data?.version) setManifest(data);
+        if (data) setManifest(data);
       })
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   const packages = [
     {
+      id: 'windows-x86_64',
       icon: Monitor,
       os: 'Windows (x64)',
+      version: manifest?.platforms?.['windows-x86_64']?.version || '1.4.1',
       format: 'NSIS Setup Installer (.exe)',
-      file: '/downloads/OpTerm_1.2.3_x64-setup.exe',
-      size: '4.61 MiB',
-      shaKey: 'windows',
-      note: 'Windows 10 / 11 (64-bit) with WebView2.',
+      file: manifest?.platforms?.['windows-x86_64']?.url || '/downloads/OpTerm_1.4.1_x64-setup.exe',
+      size: '4.65 MiB',
+      sha: manifest?.platforms?.['windows-x86_64']?.sha256 || 'fe81b6befb2da63aa260ae55a03aeccadc77bebcb2c34a6609f1fae62d44a389',
+      note: 'Windows 10 / 11 (64-bit) with WebView2 runtime.',
     },
     {
+      id: 'linux-x86_64-deb',
       icon: Server,
       os: 'Linux (Debian / Ubuntu)',
+      version: manifest?.platforms?.['linux-x86_64-deb']?.version || '1.3.1',
       format: 'Debian Package (.deb)',
-      file: '/downloads/OpTerm_1.2.3_amd64.deb',
+      file: manifest?.platforms?.['linux-x86_64-deb']?.url || '/downloads/OpTerm_1.3.1_amd64.deb',
       size: '6.43 MiB',
-      shaKey: 'linux_deb',
-      note: 'Install with: sudo apt install ./OpTerm_1.2.3_amd64.deb',
+      sha: manifest?.platforms?.['linux-x86_64-deb']?.sha256 || '766ac880e8d4a20d8f4c478f6b6189b61debcabc2ec69795d296d8befc2226a1',
+      note: 'Install with: sudo apt install ./OpTerm_1.3.1_amd64.deb',
     },
     {
+      id: 'linux-x86_64-appimage',
       icon: Server,
       os: 'Linux (Universal)',
+      version: manifest?.platforms?.['linux-x86_64-appimage']?.version || '1.3.1',
       format: 'AppImage (.AppImage)',
-      file: '/downloads/OpTerm_1.2.3_amd64.AppImage',
+      file: manifest?.platforms?.['linux-x86_64-appimage']?.url || '/downloads/OpTerm_1.3.1_amd64.AppImage',
       size: '82.74 MiB',
-      shaKey: 'linux_appimage',
-      note: 'chmod +x OpTerm_1.2.3_amd64.AppImage && ./OpTerm_1.2.3_amd64.AppImage',
+      sha: manifest?.platforms?.['linux-x86_64-appimage']?.sha256 || 'fd85f346ec2170d2460f18082604cb618ddff1bb873915b69c46b15b80d0e13a',
+      note: 'chmod +x OpTerm_1.3.1_amd64.AppImage && ./OpTerm_1.3.1_amd64.AppImage',
     },
     {
+      id: 'android-arm64',
       icon: Smartphone,
       os: 'Android (ARM64)',
+      version: manifest?.platforms?.['android-arm64']?.version || '1.3.1',
       format: 'Signed Release APK (.apk)',
-      file: '/downloads/OpTerm_1.2.3_arm64.apk',
-      size: '3.71 MiB',
-      shaKey: 'android',
-      note: 'Package ID: com.bezn.opterm.mobile (supports in-place updates).',
+      file: manifest?.platforms?.['android-arm64']?.url || '/downloads/OpTerm_1.3.1_arm64.apk',
+      size: '14.4 MiB',
+      sha: manifest?.platforms?.['android-arm64']?.sha256 || '9eade41a3b6f2adb31c7ab2e476bc20a5386e73100fb1252be46a766ee425cbe',
+      note: 'Package ID: com.bezn.opterm.mobile (supports direct in-place updates).',
     },
   ];
 
@@ -71,25 +82,24 @@ export const DownloadsPage: React.FC = () => {
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-slate-800 pb-6">
           <div className="space-y-1.5">
             <h1 className="text-3xl font-bold text-white tracking-tight">
-              Download OpTerm v{manifest.version}
+              Download OpTerm by Bezn
             </h1>
             <p className="text-xs text-slate-400">
-              Released {manifest.releaseDate} &bull; {manifest.changelog}
+              Native executables engineered for Windows, Linux, and Android with verified SHA-256 integrity checksums.
             </p>
           </div>
           <span className="inline-flex items-center space-x-1.5 text-xs font-mono text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-3 py-1 rounded-full shrink-0">
             <CheckCircle2 className="w-3.5 h-3.5" />
-            <span>AEAD Verified Release</span>
+            <span>Cryptographically Verified</span>
           </span>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           {packages.map((pkg) => {
             const Icon = pkg.icon;
-            const sha = manifest.sha256?.[pkg.shaKey];
             return (
               <div
-                key={pkg.file}
+                key={pkg.id}
                 className="p-6 rounded-xl bg-slate-900/80 border border-slate-800 flex flex-col justify-between space-y-4"
               >
                 <div className="space-y-2.5">
@@ -98,27 +108,32 @@ export const DownloadsPage: React.FC = () => {
                       <Icon className="w-5 h-5 text-emerald-400" />
                       <span>{pkg.os}</span>
                     </div>
-                    <span className="text-xs font-mono text-slate-400">{pkg.size}</span>
+                    <span className="text-xs font-mono text-emerald-400 font-semibold bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-0.5 rounded">
+                      v{pkg.version}
+                    </span>
                   </div>
-                  <div className="text-xs text-emerald-400 font-medium">{pkg.format}</div>
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-emerald-400 font-medium">{pkg.format}</span>
+                    <span className="font-mono text-slate-400">{pkg.size}</span>
+                  </div>
                   <p className="text-xs text-slate-400 font-mono break-all">{pkg.note}</p>
-                  {sha && (
+                  {pkg.sha && (
                     <div className="p-2.5 rounded-lg bg-slate-950 border border-slate-800/80 text-[10px] font-mono text-slate-400 flex items-start justify-between gap-2">
                       <div className="break-all">
                         <span className="text-slate-500">SHA-256: </span>
-                        {sha}
+                        {pkg.sha}
                       </div>
                       <button
                         type="button"
                         onClick={() => {
-                          navigator.clipboard.writeText(sha);
-                          setCopiedKey(pkg.shaKey);
+                          navigator.clipboard.writeText(pkg.sha);
+                          setCopiedKey(pkg.id);
                           setTimeout(() => setCopiedKey(null), 1500);
                         }}
                         className="p-1 text-slate-400 hover:text-emerald-400 shrink-0 cursor-pointer"
                         title="Copy SHA-256"
                       >
-                        {copiedKey === pkg.shaKey ? (
+                        {copiedKey === pkg.id ? (
                           <Check className="w-3.5 h-3.5 text-emerald-400" />
                         ) : (
                           <Copy className="w-3.5 h-3.5" />
@@ -131,21 +146,27 @@ export const DownloadsPage: React.FC = () => {
                 <a
                   href={pkg.file}
                   download
-                  className="w-full py-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold rounded-lg text-xs flex items-center justify-center space-x-2 transition-colors"
+                  className="w-full inline-flex items-center justify-center space-x-2 py-2.5 px-4 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs tracking-wide transition-colors"
                 >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>Download {pkg.os}</span>
+                  <Download className="w-4 h-4" />
+                  <span>Download v{pkg.version}</span>
                 </a>
               </div>
             );
           })}
         </div>
 
-        <div className="p-4 rounded-xl bg-slate-900/50 border border-slate-800 flex items-start space-x-3 text-xs text-slate-400">
-          <Shield className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-          <span>
-            All release packages are signed and cryptographically verified with an AES-256-GCM encrypted payload automatically validated by OpTerm clients on Windows, Linux, and Android.
-          </span>
+        {/* Verification Callout */}
+        <div className="p-5 rounded-xl border border-slate-800 bg-slate-950/60 flex items-start space-x-4">
+          <Shield className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
+          <div className="space-y-1">
+            <div className="text-xs font-semibold text-white">Binary Integrity &amp; Authenticity</div>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              Verify your downloaded binary by computing its SHA-256 hash:{' '}
+              <code className="text-emerald-400 font-mono text-[11px]">certutil -hashfile &lt;filename&gt; SHA256</code> on Windows or{' '}
+              <code className="text-emerald-400 font-mono text-[11px]">sha256sum &lt;filename&gt;</code> on Linux. Match against the checksums above before executing.
+            </p>
+          </div>
         </div>
       </div>
     </main>
