@@ -2,4 +2,9 @@
 linker = "C:\\Users\\nafiu\\llvm-mingw\\bin\\clang.exe"
 ar = "C:\\Users\\nafiu\\llvm-mingw\\bin\\llvm-ar.exe"
 
+[target.aarch64-linux-android]
+linker = "C:\\Android\\Sdk\\ndk\\26.1.10909125\\toolchains\\llvm\\prebuilt\\windows-x86_64\\bin\\aarch64-linux-android24-clang.cmd"
+ar = "C:\\Android\\Sdk\\ndk\\26.1.10909125\\toolchains\\llvm\\prebuilt\\windows-x86_64\\bin\\llvm-ar.exe"
+
+
 

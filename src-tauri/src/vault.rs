@@ -74,7 +74,67 @@ impl VaultManager {
         Ok(manager)
     }
 
+    pub async fn write_secure_temp_key(&self, prefix: &str, private_key: &str) -> Option<PathBuf> {
+        let keys_dir = self
+            .db_path
+            .parent()
+            .map(|p| p.join("keys"))
+            .unwrap_or_else(|| std::env::temp_dir().join("opterm_keys"));
+
+        if !keys_dir.exists() {
+            let _ = fs::create_dir_all(&keys_dir);
+            #[cfg(target_os = "windows")]
+            {
+                let mut cmd = std::process::Command::new("icacls");
+                use std::os::windows::process::CommandExt;
+                cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
+                if let Ok(user) = std::env::var("USERNAME") {
+                    let _ = cmd
+                        .arg(&keys_dir)
+                        .arg("/inheritance:r")
+                        .arg("/grant:r")
+                        .arg(format!("{}:(OI)(CI)F", user))
+                        .arg("/grant:r")
+                        .arg("*S-1-5-18:(OI)(CI)F")
+                        .arg("/grant:r")
+                        .arg("*S-1-5-32-544:(OI)(CI)F")
+                        .output();
+                }
+            }
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = fs::set_permissions(&keys_dir, fs::Permissions::from_mode(0o700));
+            }
+        }
+
+        let tmp_path = keys_dir.join(format!("{}_{}.pem", prefix, uuid::Uuid::new_v4()));
+        let mut key_content = private_key.to_string();
+        if !key_content.ends_with('\n') {
+            key_content.push('\n');
+        }
+
+        if tokio::fs::write(&tmp_path, key_content.as_bytes()).await.is_ok() {
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = fs::set_permissions(&tmp_path, fs::Permissions::from_mode(0o600));
+            }
+            Some(tmp_path)
+        } else {
+            None
+        }
+    }
+
     fn init_schema(conn: &Connection) -> Result<()> {
+        let _ = conn.execute_batch(
+            "
+            PRAGMA journal_mode = WAL;
+            PRAGMA synchronous = NORMAL;
+            PRAGMA temp_store = MEMORY;
+            PRAGMA busy_timeout = 5000;
+            ",
+        );
         conn.execute_batch(
             "
             CREATE TABLE IF NOT EXISTS hosts (

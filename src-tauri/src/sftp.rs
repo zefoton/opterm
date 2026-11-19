@@ -48,10 +48,10 @@ impl SftpManager {
     ) -> Result<(tokio::process::Command, Option<std::path::PathBuf>)> {
         #[cfg(target_os = "windows")]
         let mut cmd = {
-            let ssh_path = if std::path::Path::new("C:\\Program Files\\Git\\usr\\bin\\ssh.exe").exists() {
-                "C:\\Program Files\\Git\\usr\\bin\\ssh.exe"
-            } else if std::path::Path::new("C:\\Windows\\System32\\OpenSSH\\ssh.exe").exists() {
+            let ssh_path = if std::path::Path::new("C:\\Windows\\System32\\OpenSSH\\ssh.exe").exists() {
                 "C:\\Windows\\System32\\OpenSSH\\ssh.exe"
+            } else if std::path::Path::new("C:\\Program Files\\Git\\usr\\bin\\ssh.exe").exists() {
+                "C:\\Program Files\\Git\\usr\\bin\\ssh.exe"
             } else {
                 "ssh"
             };
@@ -68,7 +68,13 @@ impl SftpManager {
             .arg("-o")
             .arg("StrictHostKeyChecking=accept-new")
             .arg("-o")
-            .arg("ConnectTimeout=15")
+            .arg("ConnectTimeout=10")
+            .arg("-o")
+            .arg("GSSAPIAuthentication=no")
+            .arg("-o")
+            .arg("Compression=no")
+            .arg("-o")
+            .arg("IPQoS=lowdelay")
             .arg("-o")
             .arg("ServerAliveInterval=15")
             .arg("-o")
@@ -80,13 +86,7 @@ impl SftpManager {
             if !key_id.is_empty() {
                 let keys = self.vault.get_ssh_keys().await;
                 if let Some(key_item) = keys.into_iter().find(|k| &k.id == key_id) {
-                    let tmp_path = std::env::temp_dir()
-                        .join(format!("opterm_sftp_key_{}.pem", uuid::Uuid::new_v4()));
-                    let mut key_content = key_item.private_key.clone();
-                    if !key_content.ends_with('\n') {
-                        key_content.push('\n');
-                    }
-                    if tokio::fs::write(&tmp_path, key_content.as_bytes()).await.is_ok() {
+                    if let Some(tmp_path) = self.vault.write_secure_temp_key("opterm_sftp_key", &key_item.private_key).await {
                         let normalized_path = tmp_path.to_string_lossy().replace('\\', "/");
                         cmd.arg("-i").arg(normalized_path);
                         cmd.arg("-o").arg("IdentitiesOnly=yes");

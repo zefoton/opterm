@@ -267,10 +267,10 @@ impl NetToolsManager {
     ) -> Result<(Command, Option<std::path::PathBuf>)> {
         #[cfg(target_os = "windows")]
         let mut cmd = {
-            let ssh_path = if std::path::Path::new("C:\\Program Files\\Git\\usr\\bin\\ssh.exe").exists() {
-                "C:\\Program Files\\Git\\usr\\bin\\ssh.exe"
-            } else if std::path::Path::new("C:\\Windows\\System32\\OpenSSH\\ssh.exe").exists() {
+            let ssh_path = if std::path::Path::new("C:\\Windows\\System32\\OpenSSH\\ssh.exe").exists() {
                 "C:\\Windows\\System32\\OpenSSH\\ssh.exe"
+            } else if std::path::Path::new("C:\\Program Files\\Git\\usr\\bin\\ssh.exe").exists() {
+                "C:\\Program Files\\Git\\usr\\bin\\ssh.exe"
             } else {
                 "ssh"
             };
@@ -287,7 +287,9 @@ impl NetToolsManager {
             .arg("-o")
             .arg("StrictHostKeyChecking=accept-new")
             .arg("-o")
-            .arg("ConnectTimeout=15")
+            .arg("ConnectTimeout=10")
+            .arg("-o")
+            .arg("GSSAPIAuthentication=no")
             .arg("-o")
             .arg("Compression=no");
 
@@ -297,18 +299,7 @@ impl NetToolsManager {
             if !key_id.is_empty() {
                 let keys = vault.get_ssh_keys().await;
                 if let Some(key_item) = keys.into_iter().find(|k| &k.id == key_id) {
-                    let tmp_path = std::env::temp_dir()
-                        .join(format!("opterm_st_key_{}.pem", uuid::Uuid::new_v4()));
-                    let mut key_content = key_item.private_key.clone();
-                    if !key_content.ends_with('\n') {
-                        key_content.push('\n');
-                    }
-                    if tokio::fs::write(&tmp_path, key_content.as_bytes()).await.is_ok() {
-                        #[cfg(unix)]
-                        {
-                            use std::os::unix::fs::PermissionsExt;
-                            let _ = std::fs::set_permissions(&tmp_path, std::fs::Permissions::from_mode(0o600));
-                        }
+                    if let Some(tmp_path) = vault.write_secure_temp_key("opterm_st_key", &key_item.private_key).await {
                         let normalized_path = tmp_path.to_string_lossy().replace('\\', "/");
                         cmd.arg("-i").arg(normalized_path);
                         cmd.arg("-o").arg("IdentitiesOnly=yes");

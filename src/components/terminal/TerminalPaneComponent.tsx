@@ -318,17 +318,38 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
           setStatusText('connecting');
         } else if (status === 'disconnected') {
           setStatusText('disconnected');
-        } else if (status === 'error') {
+        } else if (status === 'error' || status.startsWith('error:')) {
           setStatusText('disconnected');
-          setLastError('SSH session encountered an error or failed to authenticate');
+          const detail = status.startsWith('error:')
+            ? status.slice(6).trim()
+            : 'SSH session encountered an error or failed to authenticate';
+          setLastError(detail);
         }
       });
+
+      let writeCoalesceBuf = '';
+      let writeRafId: number | null = null;
+      const flushCoalescedWrite = () => {
+        writeRafId = null;
+        if (isDisposed || !writeCoalesceBuf) return;
+        const batch = writeCoalesceBuf;
+        writeCoalesceBuf = '';
+        term.write(batch);
+      };
 
       unlistenData = await TauriIpcService.listenPtyOutput(paneId, (data: string) => {
         if (isDisposed) return;
 
-        // Direct stream to xterm.js WebGL canvas immediately (zero-delay hot path)
-        term.write(data);
+        // Instant zero-delay write on first chunk; coalesce high-frequency bursts onto animation frame
+        if (writeRafId === null && writeCoalesceBuf.length === 0) {
+          term.write(data);
+          writeRafId = requestAnimationFrame(flushCoalescedWrite);
+        } else {
+          writeCoalesceBuf += data;
+          if (writeRafId === null) {
+            writeRafId = requestAnimationFrame(flushCoalescedWrite);
+          }
+        }
 
         // If local shell emits anything, mark connected
         if (isLocalHost && statusText !== 'connected') {
@@ -835,14 +856,23 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
 
               {/* Action Buttons */}
               <div className="flex items-center justify-between pt-2 border-t border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => openDrawer('config', host)}
-                  className="flex items-center space-x-1.5 text-xs text-slate-400 hover:text-white transition-colors cursor-pointer"
-                >
-                  <Edit3 className="w-3.5 h-3.5" />
-                  <span>Full Host Config</span>
-                </button>
+                <div className="flex items-center space-x-3">
+                  <button
+                    type="button"
+                    onClick={() => closePane(paneId)}
+                    className="px-3 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/25 text-rose-300 text-xs font-medium transition-colors cursor-pointer"
+                  >
+                    Close
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openDrawer('config', host)}
+                    className="flex items-center space-x-1.5 text-xs text-slate-400 hover:text-white transition-colors cursor-pointer"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                    <span>Edit Host / Add Key</span>
+                  </button>
+                </div>
 
                 <div className="flex items-center space-x-2">
                   <button

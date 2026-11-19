@@ -1070,12 +1070,12 @@ export const TauriIpcService = {
     const res = await fetch(url);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
-    const currentVersion = '1.4.1';
+    const currentVersion = '1.4.2';
     return {
       hasUpdate: data.version !== currentVersion && data.version > currentVersion,
       currentVersion,
       latestVersion: data.version || currentVersion,
-      versionCode: data.versionCode || 141,
+      versionCode: data.versionCode || 142,
       changelog: data.changelog || '',
       releaseDate: data.releaseDate || '',
       downloadUrl: data.downloads?.windows || 'https://opterm.beznproject.com/#download',

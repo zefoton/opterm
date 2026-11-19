@@ -26,6 +26,15 @@ export default defineConfig({
     target: "esnext",
     minify: !process.env.TAURI_ENV_DEBUG ? "esbuild" : false,
     sourcemap: !!process.env.TAURI_ENV_DEBUG,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          xterm: ["@xterm/xterm", "@xterm/addon-fit", "@xterm/addon-webgl"],
+          icons: ["lucide-react"],
+          vendor: ["react", "react-dom", "zustand", "allotment"],
+        },
+      },
+    },
   },
 });
 

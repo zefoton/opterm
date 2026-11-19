@@ -1,6 +1,6 @@
 [package]
 name = "opterm"
-version = "1.4.1"
+version = "1.4.2"
 description = "The Modern SSH Client for Simple Operations by Bezn Technologies"
 authors = ["Bezn Technologies <support@bezn.me>"]
 edition = "2021"
@@ -36,6 +36,7 @@ argon2 = "0.5"
 flate2 = "1.0"
 tar = "0.4"
 sha2 = "0.10"
+russh = { version = "0.65", default-features = false, features = ["flate2", "ring", "rsa"] }
 
 [profile.release]
 opt-level = 3

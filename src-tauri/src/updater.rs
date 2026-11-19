@@ -112,9 +112,9 @@ fn select_os_key() -> &'static str {
 pub async fn check_for_updates(feed_url: Option<String>) -> Result<UpdateCheckResult> {
     let url = feed_url.unwrap_or_else(|| "https://opterm.beznproject.com/version.json".to_string());
     let current_version = if std::env::consts::OS == "android" {
-        "1.3.1".to_string()
+        "1.3.2".to_string()
     } else if std::env::consts::OS == "linux" {
-        "1.3.1".to_string()
+        "1.3.2".to_string()
     } else {
         env!("CARGO_PKG_VERSION").to_string()
     };
