@@ -7,6 +7,7 @@ pub mod net_tools;
 pub mod ai;
 pub mod updater;
 pub mod terminal;
+pub mod sync_service;
 
 use std::sync::Arc;
 use tauri::{Manager, State};
@@ -21,6 +22,7 @@ use crate::forward::ForwardManager;
 use crate::sftp::SftpManager;
 use crate::net_tools::NetToolsManager;
 use crate::ai::AiClient;
+use crate::sync_service::SyncService;
 
 pub struct AppServices {
     pub vault: Arc<VaultManager>,
@@ -30,6 +32,7 @@ pub struct AppServices {
     pub net_tools: Arc<NetToolsManager>,
     pub ai: Arc<AiClient>,
     pub terminal: terminal::TerminalManager,
+    pub sync: Arc<SyncService>,
 }
 
 #[tauri::command]
@@ -375,29 +378,107 @@ struct LocalNetworkInfo {
     bind_address: String,
 }
 
+fn get_preferred_lan_ip() -> String {
+    #[cfg(windows)]
+    {
+        use std::process::Command;
+        // Use PowerShell to find the IPv4 address of the physical adapter with the default gateway (WiFi / Ethernet)
+        let ps_cmd = r#"Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway } | Select-Object -ExpandProperty IPv4Address | Where-Object { $_.IPAddress -like '192.168.*' -or $_.IPAddress -like '10.*' -or ($_.IPAddress -ge '172.16.0.0' -and $_.IPAddress -le '172.31.255.255' -and $_.InterfaceAlias -notmatch 'WARP|WSL|vEthernet|VMware|Virtual|Tailscale|wt') } | Select-Object -First 1 -ExpandProperty IPAddress"#;
+        if let Ok(output) = Command::new("powershell").args(["-NoProfile", "-Command", ps_cmd]).output() {
+            let res = String::from_utf8_lossy(&output.stdout).trim().to_string();
+            if !res.is_empty() && res.contains('.') {
+                return res;
+            }
+        }
+    }
+
+    // Fallback: Bind UDP socket to probe routing table
+    match std::net::UdpSocket::bind("0.0.0.0:0") {
+        Ok(socket) => {
+            if socket.connect("192.168.1.1:80").is_ok() {
+                if let Ok(local_addr) = socket.local_addr() {
+                    let ip = local_addr.ip().to_string();
+                    if ip != "127.0.0.1" && !ip.starts_with("172.16.") {
+                        return ip;
+                    }
+                }
+            }
+            if socket.connect("8.8.8.8:80").is_ok() {
+                if let Ok(local_addr) = socket.local_addr() {
+                    let ip = local_addr.ip().to_string();
+                    if !ip.starts_with("172.16.") {
+                        return ip;
+                    }
+                }
+            }
+            "127.0.0.1".to_string()
+        }
+        Err(_) => "127.0.0.1".to_string(),
+    }
+}
+
 #[tauri::command]
 async fn get_local_sync_network_info() -> Result<LocalNetworkInfo, String> {
     let port = 42880;
-    let local_ip = match std::net::UdpSocket::bind("0.0.0.0:0") {
-        Ok(socket) => {
-            if socket.connect("8.8.8.8:80").is_ok() {
-                if let Ok(local_addr) = socket.local_addr() {
-                    local_addr.ip().to_string()
-                } else {
-                    "127.0.0.1".to_string()
-                }
-            } else {
-                "127.0.0.1".to_string()
-            }
-        }
-        Err(_) => "127.0.0.1".to_string(),
-    };
+    let local_ip = get_preferred_lan_ip();
 
     Ok(LocalNetworkInfo {
         ip: local_ip,
         port,
         bind_address: format!("0.0.0.0:{}", port),
     })
+}
+
+#[tauri::command]
+fn get_app_version() -> Result<String, String> {
+    if let Ok(v) = serde_json::from_str::<serde_json::Value>(include_str!("../../version.json")) {
+        if std::env::consts::OS == "android" {
+            if let Some(s) = v.get("mobile").and_then(|x| x.as_str()) {
+                return Ok(s.to_string());
+            }
+        } else if std::env::consts::OS == "linux" {
+            if let Some(s) = v.get("linux").and_then(|x| x.as_str()) {
+                return Ok(s.to_string());
+            }
+        } else {
+            if let Some(s) = v.get("desktop").and_then(|x| x.as_str()) {
+                return Ok(s.to_string());
+            }
+        }
+    }
+    Ok(env!("CARGO_PKG_VERSION").to_string())
+}
+
+#[tauri::command]
+async fn start_sync_server(
+    port: u16,
+    otp: String,
+    state: State<'_, AppServices>,
+) -> Result<String, String> {
+    state.sync.start_server(port, otp).await
+}
+
+#[tauri::command]
+async fn stop_sync_server(state: State<'_, AppServices>) -> Result<(), String> {
+    state.sync.stop_server().await;
+    Ok(())
+}
+
+#[tauri::command]
+async fn sync_client_probe(
+    target_address: String,
+    state: State<'_, AppServices>,
+) -> Result<sync_service::SyncResponsePacket, String> {
+    state.sync.client_probe(&target_address).await
+}
+
+#[tauri::command]
+async fn sync_client_commit(
+    target_address: String,
+    otp: String,
+    state: State<'_, AppServices>,
+) -> Result<sync_service::SyncResponsePacket, String> {
+    state.sync.client_commit(&target_address, &otp).await
 }
 
 // === SSH & PTY Commands ===
@@ -813,6 +894,7 @@ pub fn run() {
             let sftp = Arc::new(SftpManager::new(vault.clone(), Some(app_handle.clone())));
             let net_tools = Arc::new(NetToolsManager::new(app_handle.clone()));
             let ai = Arc::new(AiClient::new(vault.clone()));
+            let sync = Arc::new(SyncService::new(vault.clone()));
 
             app.manage(AppServices {
                 vault,
@@ -822,6 +904,7 @@ pub fn run() {
                 net_tools,
                 ai,
                 terminal,
+                sync,
             });
 
             #[cfg(desktop)]
@@ -870,6 +953,11 @@ pub fn run() {
             delete_paired_device,
             generate_sync_otp,
             get_local_sync_network_info,
+            get_app_version,
+            start_sync_server,
+            stop_sync_server,
+            sync_client_probe,
+            sync_client_commit,
             open_ssh_session,
             write_pty,
             resize_pty,

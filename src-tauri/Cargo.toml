@@ -1,9 +1,12 @@
 [package]
 name = "opterm"
-version = "1.4.2"
+version = "1.4.3"
 description = "The Modern SSH Client for Simple Operations by Bezn Technologies"
 authors = ["Bezn Technologies <support@bezn.me>"]
 edition = "2021"
+
+[package.metadata]
+publisher = "Bezn Technologies"
 
 [lib]
 name = "opterm_lib"
@@ -13,7 +16,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2.0", features = [] }
 
 [dependencies]
-tauri = { version = "2.1", features = [] }
+tauri = { version = "2.1", features = ["custom-protocol"] }
 tauri-plugin-shell = "2.0"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"

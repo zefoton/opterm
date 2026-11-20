@@ -23,9 +23,13 @@ import { TauriIpcService } from '../../services/tauriIpc';
 import { AppSettings } from '../../types';
 import { TERMINAL_THEMES } from '../../themes/terminalThemes';
 import { UI_THEMES, applyUiTheme } from '../../themes/uiThemes';
+import { useIsMobile } from '../../hooks/useIsMobile';
+import { APP_VERSIONS } from '../../version';
 import logoImg from '../../assets/logo.png';
 
 export const SettingsModal: React.FC = () => {
+  const isMobile = useIsMobile();
+  const currentAppVersion = isMobile ? APP_VERSIONS.mobile : APP_VERSIONS.desktop;
   const {
     settingsModalOpen,
     setSettingsModalOpen,
@@ -309,7 +313,7 @@ export const SettingsModal: React.FC = () => {
           {(
             [
               { id: 'terminal', label: 'Terminal & Theme', icon: Terminal },
-              { id: 'ai', label: 'AI Provider', icon: Sparkles },
+              ...(!isMobile ? [{ id: 'ai', label: 'AI Provider', icon: Sparkles } as const] : []),
               { id: 'shortcuts', label: 'Hotkeys & Shortcuts', icon: Keyboard },
               { id: 'backup', label: 'Backup', icon: Archive },
               { id: 'about', label: 'About', icon: Info },
@@ -945,7 +949,7 @@ export const SettingsModal: React.FC = () => {
 
               <div className="flex items-center space-x-2 pt-1">
                 <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-mono font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-                  Version 1.2.3
+                  Version {currentAppVersion}
                 </span>
                 <button
                   type="button"
@@ -991,7 +995,7 @@ export const SettingsModal: React.FC = () => {
               ) : updateInfo ? (
                 <div className="w-full max-w-md p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex items-center justify-center space-x-2 text-xs text-emerald-400">
                   <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
-                  <span className="font-semibold">OpTerm is up to date (Version 1.2.3)</span>
+                  <span className="font-semibold">OpTerm is up to date (Version {currentAppVersion})</span>
                 </div>
               ) : null}
             </div>

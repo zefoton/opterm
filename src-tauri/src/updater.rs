@@ -111,10 +111,14 @@ fn select_os_key() -> &'static str {
 
 pub async fn check_for_updates(feed_url: Option<String>) -> Result<UpdateCheckResult> {
     let url = feed_url.unwrap_or_else(|| "https://opterm.beznproject.com/version.json".to_string());
-    let current_version = if std::env::consts::OS == "android" {
-        "1.3.2".to_string()
-    } else if std::env::consts::OS == "linux" {
-        "1.3.2".to_string()
+    let current_version = if let Ok(v) = serde_json::from_str::<serde_json::Value>(include_str!("../../version.json")) {
+        if std::env::consts::OS == "android" {
+            v.get("mobile").and_then(|x| x.as_str()).unwrap_or("1.3.3").to_string()
+        } else if std::env::consts::OS == "linux" {
+            v.get("linux").and_then(|x| x.as_str()).unwrap_or("1.3.3").to_string()
+        } else {
+            v.get("desktop").and_then(|x| x.as_str()).unwrap_or(env!("CARGO_PKG_VERSION")).to_string()
+        }
     } else {
         env!("CARGO_PKG_VERSION").to_string()
     };

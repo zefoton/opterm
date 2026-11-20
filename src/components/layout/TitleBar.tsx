@@ -19,9 +19,11 @@ import { useAppStore } from '../../store/useAppStore';
 import { TauriIpcService } from '../../services/tauriIpc';
 import { OsDistroIcon } from '../common/OsDistroIcon';
 import { DistroType, TerminalTab } from '../../types';
+import { useIsMobile } from '../../hooks/useIsMobile';
 import appLogo from '../../assets/logo.png';
 
 export const TitleBar: React.FC = () => {
+  const isMobile = useIsMobile();
   const {
     contextualDrawer,
     openDrawer,
@@ -158,6 +160,26 @@ export const TitleBar: React.FC = () => {
   };
 
   const isAiOpen = contextualDrawer.isOpen && contextualDrawer.activeTab === 'ai';
+
+  if (isMobile) {
+    return (
+      <header
+        style={{
+          backgroundColor: 'var(--bg-app)',
+        }}
+        className="pt-[env(safe-area-inset-top,28px)] h-auto pb-1 flex items-center justify-between px-3 select-none shrink-0 z-40 border-b border-slate-900"
+      >
+        <div className="flex items-center gap-2 py-1.5">
+          <img
+            src={appLogo}
+            alt="OpTerm Logo"
+            className="w-5 h-5 object-contain rounded shrink-0"
+          />
+          <span className="font-bold text-sm tracking-wide text-white">OpTerm</span>
+        </div>
+      </header>
+    );
+  }
 
   return (
     <header

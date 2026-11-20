@@ -446,6 +446,66 @@ export const TauriIpcService = {
     };
   },
 
+  async getAppVersion(): Promise<string> {
+    if (isTauriEnv()) {
+      const { invoke } = await import('@tauri-apps/api/core');
+      return invoke<string>('get_app_version');
+    }
+    const { APP_VERSION } = await import('../version');
+    return APP_VERSION;
+  },
+
+  async startSyncServer(port: number, otp: string): Promise<string> {
+    if (isTauriEnv()) {
+      const { invoke } = await import('@tauri-apps/api/core');
+      return invoke<string>('start_sync_server', { port, otp });
+    }
+    return 'Mock sync server running';
+  },
+
+  async stopSyncServer(): Promise<void> {
+    if (isTauriEnv()) {
+      const { invoke } = await import('@tauri-apps/api/core');
+      return invoke('stop_sync_server');
+    }
+  },
+
+  async syncClientProbe(targetAddress: string): Promise<{
+    success: boolean;
+    message: string;
+    receiver_id: string;
+    receiver_name: string;
+  }> {
+    if (isTauriEnv()) {
+      const { invoke } = await import('@tauri-apps/api/core');
+      return invoke('sync_client_probe', { targetAddress });
+    }
+    return {
+      success: true,
+      message: 'Mock Probe Ready',
+      receiver_id: 'OPT-PROBE',
+      receiver_name: 'Mock Remote Device',
+    };
+  },
+
+  async syncClientCommit(targetAddress: string, otp: string): Promise<{
+    success: boolean;
+    message: string;
+    receiver_id: string;
+    receiver_name: string;
+  }> {
+    if (isTauriEnv()) {
+      const { invoke } = await import('@tauri-apps/api/core');
+      return invoke('sync_client_commit', { targetAddress, otp });
+    }
+    return {
+      success: true,
+      message: 'Mock Sync Commit Successful',
+      receiver_id: 'OPT-PROBE',
+      receiver_name: 'Mock Remote Device',
+    };
+  },
+
   // === Terminal & SSH Commands ===
   async openSshSession(
     paneId: string,

@@ -59,7 +59,7 @@ export const DOC_PAGES: DocPage[] = [
       {
         heading: 'Windows (x64)',
         bullets: [
-          'Download OpTerm_1.2.3_x64-setup.exe from the Downloads page.',
+          'Download OpTerm_1.4.3_x64-setup.exe from the Downloads page.',
           'Run the NSIS installer and follow the setup prompts.',
           'Launch OpTerm from the Start Menu or Desktop shortcut.'
         ],
@@ -69,13 +69,13 @@ export const DOC_PAGES: DocPage[] = [
         code: {
           lang: 'bash',
           caption: 'Install via .deb (Ubuntu/Debian) or run AppImage directly',
-          content: `# Option 1: Debian / Ubuntu package\nsudo apt install ./OpTerm_1.2.3_amd64.deb\nopterm\n\n# Option 2: Universal AppImage\nchmod +x OpTerm_1.2.3_amd64.AppImage\n./OpTerm_1.2.3_amd64.AppImage`,
+          content: `# Option 1: Debian / Ubuntu package\nsudo apt install ./OpTerm_1.3.3_amd64.deb\nopterm\n\n# Option 2: Universal AppImage\nchmod +x OpTerm_1.3.3_amd64.AppImage\n./OpTerm_1.3.3_amd64.AppImage`,
         },
       },
       {
         heading: 'Android (ARM64)',
         bullets: [
-          'Download OpTerm_1.2.3_arm64.apk (Package ID: com.bezn.opterm.mobile).',
+          'Download OpTerm_1.3.3_arm64.apk (Package ID: com.bezn.opterm.mobile).',
           'Open the APK file on your Android device and allow installation from your browser or file manager if prompted.',
           'Future signed updates can be installed directly in-place without uninstalling or losing vault data.'
         ],

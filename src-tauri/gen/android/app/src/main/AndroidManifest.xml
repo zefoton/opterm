@@ -11,6 +11,9 @@
         android:label="@string/app_name"
         android:theme="@style/Theme.opterm"
         android:usesCleartextTraffic="${usesCleartextTraffic}">
+        <meta-data
+            android:name="publisher"
+            android:value="@string/publisher" />
         <activity
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode"
             android:launchMode="singleTask"

@@ -9,14 +9,17 @@ import {
   CornerDownLeft,
 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
+import { useIsMobile } from '../../hooks/useIsMobile';
 import { TauriIpcService } from '../../services/tauriIpc';
 
 export const BottomBar: React.FC = () => {
+  const isMobile = useIsMobile();
   const {
     currentView,
     setCurrentView,
     activePaneId,
     tabs,
+    setSettingsModalOpen,
   } = useAppStore();
 
   const sendKey = (keySequence: string) => {
@@ -132,15 +135,15 @@ export const BottomBar: React.FC = () => {
         </div>
       )}
 
-      {/* Mobile Bottom Navigation Bar: ONLY appears when there are active terminals! */}
-      {hasActiveTerminals && (
-        <nav className="flex md:hidden items-center justify-around bg-slate-950 border-t border-slate-800/80 px-4 py-2 safe-bottom">
-          {/* 1. Home / Main Menu */}
+      {/* Mobile Bottom Navigation Bar: Always visible on Mobile (Home, Active Terminal if open, Settings) */}
+      {isMobile && (
+        <nav className="flex md:hidden items-center justify-around bg-slate-950 border-t border-slate-800/80 px-4 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+          {/* 1. Home */}
           <button
             type="button"
             onClick={() => setCurrentView('hosts')}
-            className={`flex-1 flex items-center justify-center space-x-2 py-2 px-3 rounded-xl transition-all cursor-pointer ${
-              currentView !== 'terminals'
+            className={`flex-1 flex items-center justify-center space-x-1.5 py-2 px-3 rounded-xl transition-all cursor-pointer ${
+              currentView === 'hosts'
                 ? 'text-emerald-400 bg-emerald-500/15 border border-emerald-500/30 font-semibold'
                 : 'text-slate-400 hover:text-white hover:bg-slate-900'
             }`}
@@ -149,23 +152,57 @@ export const BottomBar: React.FC = () => {
             <span className="text-xs font-medium">Home</span>
           </button>
 
+          {/* 2. Active Terminal (Only if tabs exist) */}
+          {hasActiveTerminals && (
+            <>
+              <div className="w-2" />
+              <button
+                type="button"
+                onClick={() => setCurrentView('terminals')}
+                className={`flex-1 flex items-center justify-center space-x-1.5 py-2 px-3 rounded-xl transition-all cursor-pointer ${
+                  currentView === 'terminals'
+                    ? 'text-emerald-400 bg-emerald-500/15 border border-emerald-500/30 font-semibold'
+                    : 'text-slate-400 hover:text-white hover:bg-slate-900'
+                }`}
+              >
+                <div className="relative">
+                  <Terminal className="w-4 h-4" />
+                  <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                </div>
+                <span className="text-xs font-medium">Terminal ({tabs.length})</span>
+              </button>
+            </>
+          )}
+
           <div className="w-2" />
 
-          {/* 2. Active Terminal */}
+          {/* 3. Settings */}
           <button
             type="button"
-            onClick={() => setCurrentView('terminals')}
-            className={`flex-1 flex items-center justify-center space-x-2 py-2 px-3 rounded-xl transition-all cursor-pointer ${
-              currentView === 'terminals'
-                ? 'text-emerald-400 bg-emerald-500/15 border border-emerald-500/30 font-semibold'
-                : 'text-slate-400 hover:text-white hover:bg-slate-900'
-            }`}
+            onClick={() => setSettingsModalOpen(true)}
+            className="flex-1 flex items-center justify-center space-x-1.5 py-2 px-3 rounded-xl text-slate-400 hover:text-white hover:bg-slate-900 transition-all cursor-pointer"
           >
-            <div className="relative">
-              <Terminal className="w-4 h-4" />
-              <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-            </div>
-            <span className="text-xs font-medium">Active Terminal ({tabs.length})</span>
+            <svg
+              className="w-4 h-4"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"
+              />
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
+              />
+            </svg>
+            <span className="text-xs font-medium">Settings</span>
           </button>
         </nav>
       )}

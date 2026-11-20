@@ -1,120 +1,83 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import QRCode from 'qrcode';
+import { Html5Qrcode } from 'html5-qrcode';
 import {
   Smartphone,
   Monitor,
   Laptop,
-  QrCode,
-  KeyRound,
   RefreshCw,
   Plus,
   Trash2,
-  Clock,
   Wifi,
   Radio,
   ArrowRightLeft,
   X,
   Server,
-  Play,
-  Square,
+  CheckCircle2,
+  AlertCircle,
+  ChevronDown,
 } from 'lucide-react';
 import { TauriIpcService } from '../../services/tauriIpc';
+import { useIsMobile } from '../../hooks/useIsMobile';
 import type { DeviceIdentity } from '../../types';
 
 export const DeviceSyncManager: React.FC = () => {
+  const isMobile = useIsMobile();
   const [identity, setIdentity] = useState<DeviceIdentity | null>(null);
   const [pairedDevices, setPairedDevices] = useState<DeviceIdentity[]>([]);
   const [isEditingName, setIsEditingName] = useState(false);
   const [editNameValue, setEditNameValue] = useState('');
 
-  // On-demand Server state & Timer
-  const [isServerRunning, setIsServerRunning] = useState(false);
-  const [serverTimerSeconds, setServerTimerSeconds] = useState(0); // Countdown in seconds (300s = 5m)
-  const [syncNetInfo, setSyncNetInfo] = useState<{ ip: string; port: number; bind_address: string } | null>(null);
-  const [copiedNetInfo, setCopiedNetInfo] = useState(false);
+  // Dropdown for Link New Device
+  const [showAddMenu, setShowAddMenu] = useState(false);
+  const addMenuRef = useRef<HTMLDivElement>(null);
 
-  // Pairing Modals
+  // Pairing Modal State
   const [showPairModal, setShowPairModal] = useState(false);
-  const [pairMode, setPairMode] = useState<'qr' | 'code' | 'connect'>('qr');
-  const [generatedOtp, setGeneratedOtp] = useState<string | null>(null);
-  const [otpExpirySeconds, setOtpExpirySeconds] = useState(180);
-  const [qrDataUrl, setQrDataUrl] = useState<string>('');
-  const [inputOtp, setInputOtp] = useState('');
-  const [inputTargetAddress, setInputTargetAddress] = useState('');
-  const [pairStatusMessage, setPairStatusMessage] = useState<{
-    success: boolean;
-    text: string;
-  } | null>(null);
+  const [pairTarget, setPairTarget] = useState<'mobile' | 'desktop'>('mobile');
+  const [desktopRole, setDesktopRole] = useState<'server' | 'client'>('server');
+
+  // Server state
+  const [isServerRunning, setIsServerRunning] = useState(false);
+  const [syncNetInfo, setSyncNetInfo] = useState<{ ip: string; port: number; bind_address: string } | null>(null);
+  const [serverOtp, setServerOtp] = useState<string>('');
+
+  // Mobile QR state
+  const [mobileQrUrl, setMobileQrUrl] = useState<string>('');
+
+  // Mobile Camera Scanner state
+  const [scannerError, setScannerError] = useState<string | null>(null);
+  const scannerRef = useRef<Html5Qrcode | null>(null);
+
+  // Desktop Client Connect state
+  const [clientTargetAddress, setClientTargetAddress] = useState('');
+  const [clientHandshakeSuccess, setClientHandshakeSuccess] = useState(false);
+  const [clientOtp, setClientOtp] = useState('');
+  const [clientBusy, setClientBusy] = useState(false);
+  const [statusMessage, setStatusMessage] = useState<{ success: boolean; text: string } | null>(null);
+
+  // Network offline detection
+  const isOffline = !syncNetInfo || syncNetInfo.ip === '127.0.0.1' || syncNetInfo.ip === '0.0.0.0';
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (addMenuRef.current && !addMenuRef.current.contains(e.target as Node)) {
+        setShowAddMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
 
   // Sync server countdown timer
   useEffect(() => {
     if (!isServerRunning) return;
-    const interval = setInterval(() => {
-      setServerTimerSeconds((prev) => {
-        if (prev <= 1) {
-          setIsServerRunning(false);
-          clearInterval(interval);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => clearInterval(interval);
+    const timer = setTimeout(() => {
+      handleStopSyncServer();
+    }, 300000); // 5 min auto-stop
+    return () => clearTimeout(timer);
   }, [isServerRunning]);
 
-  const handleToggleSyncServer = async () => {
-    if (isServerRunning) {
-      setIsServerRunning(false);
-      setServerTimerSeconds(0);
-      setSyncNetInfo(null);
-    } else {
-      setIsServerRunning(true);
-      setServerTimerSeconds(300); // 5 minutes active window
-      try {
-        const netInfo = await TauriIpcService.getLocalSyncNetworkInfo();
-        setSyncNetInfo(netInfo);
-      } catch (e) {
-        console.error('Failed to get local sync net info', e);
-      }
-    }
-  };
-
-  const handleCopySyncAddress = () => {
-    if (!syncNetInfo) return;
-    const addr = `${syncNetInfo.ip}:${syncNetInfo.port}`;
-    navigator.clipboard.writeText(addr).then(() => {
-      setCopiedNetInfo(true);
-      setTimeout(() => setCopiedNetInfo(false), 2000);
-    });
-  };
-
-  // Generate real sharp QR code image whenever pairing mode is QR and identity/OTP changes
-  useEffect(() => {
-    if (showPairModal && pairMode === 'qr' && identity) {
-      const payload = JSON.stringify({
-        protocol: 'opterm-sync-v1',
-        deviceId: identity.deviceId,
-        deviceName: identity.deviceName,
-        platform: identity.platform,
-        otp: generatedOtp || '000000',
-        timestamp: Date.now(),
-      });
-
-      QRCode.toDataURL(payload, {
-        width: 256,
-        margin: 2,
-        color: {
-          dark: '#020617',
-          light: '#ffffff',
-        },
-        errorCorrectionLevel: 'M',
-      })
-        .then((url) => setQrDataUrl(url))
-        .catch((err) => console.error('Failed to generate QR code', err));
-    }
-  }, [showPairModal, pairMode, identity, generatedOtp]);
-
-  // Load identity and paired devices
   const refreshData = async () => {
     try {
       const id = await TauriIpcService.getDeviceIdentity();
@@ -122,6 +85,8 @@ export const DeviceSyncManager: React.FC = () => {
       setEditNameValue(id.deviceName);
       const devices = await TauriIpcService.getPairedDevices();
       setPairedDevices(devices);
+      const net = await TauriIpcService.getLocalSyncNetworkInfo();
+      setSyncNetInfo(net);
     } catch (err) {
       console.error('Failed to load device identity or paired devices', err);
     }
@@ -131,31 +96,200 @@ export const DeviceSyncManager: React.FC = () => {
     refreshData();
   }, []);
 
-  // Handle OTP generation timer
-  useEffect(() => {
-    if (!generatedOtp) return;
-    const timer = setInterval(() => {
-      setOtpExpirySeconds((prev) => {
-        if (prev <= 1) {
-          clearInterval(timer);
-          setGeneratedOtp(null);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [generatedOtp]);
-
-  const handleStartPairing = async () => {
+  const handleStartSyncServer = async () => {
     try {
       const otp = await TauriIpcService.generateSyncOtp();
-      setGeneratedOtp(otp);
-      setOtpExpirySeconds(180);
-      setPairStatusMessage(null);
-      setShowPairModal(true);
-    } catch (err) {
-      console.error('Failed to generate sync OTP', err);
+      setServerOtp(otp);
+      const net = await TauriIpcService.getLocalSyncNetworkInfo();
+      setSyncNetInfo(net);
+      await TauriIpcService.startSyncServer(net.port || 42880, otp);
+      setIsServerRunning(true);
+    } catch (e: any) {
+      console.error('Failed to start sync server', e);
+      setStatusMessage({ success: false, text: `Failed to start server: ${e?.message || e}` });
+    }
+  };
+
+  const handleStopSyncServer = async () => {
+    try {
+      await TauriIpcService.stopSyncServer();
+    } catch {}
+    setIsServerRunning(false);
+  };
+
+  // Generate QR Code when pairing Mobile
+  useEffect(() => {
+    if (showPairModal && pairTarget === 'mobile' && !isMobile && identity && syncNetInfo && serverOtp) {
+      const payload = JSON.stringify({
+        protocol: 'opterm-p2p-v1',
+        ip: syncNetInfo.ip,
+        port: syncNetInfo.port,
+        otp: serverOtp,
+        deviceId: identity.deviceId,
+        deviceName: identity.deviceName,
+        platform: identity.platform,
+      });
+
+      QRCode.toDataURL(payload, {
+        width: 256,
+        margin: 2,
+        color: { dark: '#020617', light: '#ffffff' },
+        errorCorrectionLevel: 'M',
+      })
+        .then((url) => setMobileQrUrl(url))
+        .catch((err) => console.error('Failed to generate QR code', err));
+    }
+  }, [showPairModal, pairTarget, isMobile, identity, syncNetInfo, serverOtp]);
+
+  // Clean camera scanner on unmount or modal close
+  useEffect(() => {
+    return () => {
+      if (scannerRef.current) {
+        scannerRef.current.stop().catch(() => {});
+      }
+    };
+  }, []);
+
+  const startCameraScanner = async () => {
+    setScannerError(null);
+    try {
+      const html5QrCode = new Html5Qrcode('qr-reader');
+      scannerRef.current = html5QrCode;
+      await html5QrCode.start(
+        { facingMode: 'environment' },
+        { fps: 10, qrbox: { width: 220, height: 220 } },
+        async (decodedText) => {
+          try {
+            const data = JSON.parse(decodedText);
+            if (data.protocol === 'opterm-p2p-v1' && data.ip && data.otp) {
+              await html5QrCode.stop();
+              handleMobilePairWithHost(data.ip, data.port, data.otp);
+            }
+          } catch {
+            setScannerError('Invalid OpTerm QR code scanned.');
+          }
+        },
+        () => {}
+      );
+    } catch {
+      setScannerError('Camera permission denied or camera not available.');
+    }
+  };
+
+  const handleMobilePairWithHost = async (ip: string, port: number, otp: string) => {
+    setStatusMessage({ success: true, text: `Connecting to ${ip}:${port}...` });
+    try {
+      const target = `${ip}:${port}`;
+      const probe = await TauriIpcService.syncClientProbe(target);
+      if (!probe.success) {
+        setStatusMessage({
+          success: false,
+          text: 'Device not found. Make sure both devices are connected to the same Wi-Fi network.',
+        });
+        return;
+      }
+
+      const commit = await TauriIpcService.syncClientCommit(target, otp);
+      if (commit.success) {
+        setStatusMessage({
+          success: true,
+          text: `Paired successfully with ${commit.receiver_name}! Vault synchronized.`,
+        });
+        await refreshData();
+        setTimeout(() => setShowPairModal(false), 2000);
+      } else {
+        setStatusMessage({
+          success: false,
+          text: commit.message || 'Verification failed. OTP incorrect or expired.',
+        });
+      }
+    } catch {
+      setStatusMessage({
+        success: false,
+        text: 'Device not found. Make sure both devices are connected to the same Wi-Fi network.',
+      });
+    }
+  };
+
+  // Open pair modal from dropdown
+  const handleSelectAddOption = async (target: 'mobile' | 'desktop') => {
+    setShowAddMenu(false);
+    setPairTarget(target);
+    setStatusMessage(null);
+    setClientHandshakeSuccess(false);
+    setClientOtp('');
+    setClientTargetAddress('');
+
+    if (target === 'mobile' && !isMobile) {
+      await handleStartSyncServer();
+    } else if (target === 'desktop') {
+      setDesktopRole('server');
+      await handleStartSyncServer();
+    }
+
+    setShowPairModal(true);
+  };
+
+  // Desktop Client Step 1: Probe Handshake
+  const handleClientProbe = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!clientTargetAddress.trim()) return;
+    setClientBusy(true);
+    setStatusMessage(null);
+
+    try {
+      const res = await TauriIpcService.syncClientProbe(clientTargetAddress.trim());
+      if (res.success) {
+        setClientHandshakeSuccess(true);
+        setStatusMessage({
+          success: true,
+          text: `Host located: ${res.receiver_name} (${res.receiver_id}). Please enter the 6-character pairing code shown on that computer.`,
+        });
+      } else {
+        setStatusMessage({
+          success: false,
+          text: 'Unable to reach host. Ensure both computers are on the same local network and firewall allows port 42880.',
+        });
+      }
+    } catch {
+      setStatusMessage({
+        success: false,
+        text: 'Device not found. Make sure both devices are connected to the same local network.',
+      });
+    } finally {
+      setClientBusy(false);
+    }
+  };
+
+  // Desktop Client Step 2: Commit with OTP
+  const handleClientCommit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!clientOtp.trim()) return;
+    setClientBusy(true);
+    setStatusMessage(null);
+
+    try {
+      const res = await TauriIpcService.syncClientCommit(clientTargetAddress.trim(), clientOtp.trim());
+      if (res.success) {
+        setStatusMessage({
+          success: true,
+          text: `Connected and synchronized successfully with ${res.receiver_name}!`,
+        });
+        await refreshData();
+        setTimeout(() => setShowPairModal(false), 2000);
+      } else {
+        setStatusMessage({
+          success: false,
+          text: res.message || 'Invalid verification code. Please check the OTP on the server screen.',
+        });
+      }
+    } catch {
+      setStatusMessage({
+        success: false,
+        text: 'Sync failed: Communication error with host.',
+      });
+    } finally {
+      setClientBusy(false);
     }
   };
 
@@ -179,42 +313,6 @@ export const DeviceSyncManager: React.FC = () => {
     }
   };
 
-  const handleConnectRemoteDevice = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!inputTargetAddress.trim() || !inputOtp.trim()) return;
-
-    try {
-      setPairStatusMessage({
-        success: true,
-        text: `Handshake initiated with ${inputTargetAddress}. Awaiting host approval...`,
-      });
-      // Simulate adding paired device for local network topology
-      const mockPaired: DeviceIdentity = {
-        deviceId: `OPT-${Math.random().toString(36).substring(2, 10).toUpperCase()}`,
-        deviceName: inputTargetAddress.includes(':') ? inputTargetAddress.split(':')[0] : 'Remote OpTerm Node',
-        deviceType: 'desktop',
-        platform: 'windows',
-        ipAddress: inputTargetAddress,
-        pairedAt: new Date().toISOString(),
-        lastSeen: new Date().toISOString(),
-        status: 'connected',
-      };
-      await TauriIpcService.savePairedDevice(mockPaired);
-      await refreshData();
-      setTimeout(() => {
-        setShowPairModal(false);
-        setInputOtp('');
-        setInputTargetAddress('');
-        setPairStatusMessage(null);
-      }, 1200);
-    } catch (err) {
-      setPairStatusMessage({
-        success: false,
-        text: `Connection failed: ${String(err)}`,
-      });
-    }
-  };
-
   const getPlatformIcon = (type: string) => {
     if (type === 'mobile') return <Smartphone className="w-5 h-5 text-emerald-400" />;
     if (type === 'laptop') return <Laptop className="w-5 h-5 text-blue-400" />;
@@ -222,7 +320,7 @@ export const DeviceSyncManager: React.FC = () => {
   };
 
   return (
-    <div className="h-full w-full flex flex-col p-6 bg-slate-950 overflow-y-auto select-none">
+    <div className="h-full w-full flex flex-col p-4 sm:p-6 bg-slate-950 overflow-y-auto select-none">
       {/* Top Header */}
       <div className="mb-6 pb-4 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -231,7 +329,7 @@ export const DeviceSyncManager: React.FC = () => {
             <span>P2P Local Device Synchronization</span>
           </h1>
           <p className="text-xs text-slate-400 mt-1">
-            Zero-cloud, local network encrypted synchronization between OpTerm desktop & mobile clients.
+            Zero-cloud, encrypted peer-to-peer vault synchronization across your desktop and mobile devices.
           </p>
         </div>
 
@@ -245,18 +343,59 @@ export const DeviceSyncManager: React.FC = () => {
             <RefreshCw size={15} />
           </button>
 
-          <button
-            type="button"
-            onClick={handleStartPairing}
-            className="px-3.5 py-2 bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-semibold rounded-xl text-xs flex items-center space-x-2 transition-all shadow-md shadow-emerald-500/20 cursor-pointer"
-          >
-            <Plus size={15} />
-            <span>Link New Device</span>
-          </button>
+          {/* Add Dropdown Menu */}
+          <div className="relative" ref={addMenuRef}>
+            <button
+              type="button"
+              onClick={() => {
+                if (isMobile) {
+                  // Mobile goes straight to Camera Scanner
+                  setPairTarget('mobile');
+                  setShowPairModal(true);
+                  startCameraScanner();
+                } else {
+                  setShowAddMenu((prev) => !prev);
+                }
+              }}
+              className="px-3.5 py-2 bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-semibold rounded-xl text-xs flex items-center space-x-2 transition-all shadow-md shadow-emerald-500/20 cursor-pointer"
+            >
+              <Plus size={15} />
+              <span>Link New Device</span>
+              {!isMobile && <ChevronDown size={14} />}
+            </button>
+
+            {showAddMenu && (
+              <div className="absolute right-0 top-full mt-1.5 w-56 bg-slate-900 border border-slate-800 rounded-xl shadow-2xl py-1.5 z-50 text-xs">
+                <button
+                  type="button"
+                  onClick={() => handleSelectAddOption('mobile')}
+                  className="w-full flex items-center space-x-3 px-3 py-2 text-slate-200 hover:bg-slate-800 hover:text-emerald-400 transition-colors text-left cursor-pointer"
+                >
+                  <Smartphone className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <div>
+                    <div className="font-semibold text-white">Mobile Device</div>
+                    <div className="text-[10px] text-slate-400">Android / iOS with Camera QR</div>
+                  </div>
+                </button>
+                <div className="my-1 border-t border-slate-800" />
+                <button
+                  type="button"
+                  onClick={() => handleSelectAddOption('desktop')}
+                  className="w-full flex items-center space-x-3 px-3 py-2 text-slate-200 hover:bg-slate-800 hover:text-emerald-400 transition-colors text-left cursor-pointer"
+                >
+                  <Monitor className="w-4 h-4 text-blue-400 shrink-0" />
+                  <div>
+                    <div className="font-semibold text-white">Desktop / Laptop</div>
+                    <div className="text-[10px] text-slate-400">Windows or Linux Workstation</div>
+                  </div>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
-      {/* Active Device Local Identity Card */}
+      {/* Local Identity Card */}
       <div className="mb-6 bg-slate-900/80 border border-slate-800 rounded-2xl p-5 shadow-lg">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center space-x-4">
@@ -292,7 +431,7 @@ export const DeviceSyncManager: React.FC = () => {
                 ) : (
                   <>
                     <h2 className="text-base font-semibold text-white">
-                      {identity?.deviceName || 'Local Workstation'}
+                      {identity?.deviceName || 'Local Device'}
                     </h2>
                     <button
                       type="button"
@@ -312,74 +451,11 @@ export const DeviceSyncManager: React.FC = () => {
                 <span>&bull;</span>
                 <span>Platform: <span className="capitalize text-slate-300">{identity?.platform || 'Unknown'}</span></span>
                 <span>&bull;</span>
-                <span className="flex items-center space-x-1 text-emerald-400">
+                <span className={`flex items-center space-x-1 ${isOffline ? 'text-rose-400' : 'text-emerald-400'}`}>
                   <Wifi size={12} />
-                  <span>Local Ready</span>
+                  <span>{isOffline ? 'Offline / No LAN IP' : `LAN: ${syncNetInfo?.ip}`}</span>
                 </span>
               </div>
-            </div>
-          </div>
-
-          <div className="text-right flex flex-col items-end gap-2">
-            <div className="flex items-center space-x-2">
-              <span className="text-[11px] font-mono text-slate-400">Sync Server:</span>
-              <span
-                className={`px-2 py-0.5 rounded text-[10px] font-mono font-semibold border ${
-                  isServerRunning
-                    ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
-                    : 'bg-slate-800 text-slate-400 border-slate-700'
-                }`}
-              >
-                {isServerRunning ? 'RUNNING (ONLINE)' : 'STOPPED (OFF)'}
-              </span>
-            </div>
-
-            {isServerRunning && syncNetInfo && (
-              <div className="flex flex-wrap items-center justify-end gap-2 p-2 rounded-xl bg-slate-950/80 border border-emerald-500/30 text-xs font-mono">
-                <span className="text-slate-400 text-[11px]">Bind: <span className="text-emerald-400">{syncNetInfo.bind_address}</span></span>
-                <span className="text-slate-600">|</span>
-                <span className="text-slate-200 text-[11px]">LAN IP: <strong className="text-emerald-300">{syncNetInfo.ip}:{syncNetInfo.port}</strong></span>
-                <button
-                  type="button"
-                  onClick={handleCopySyncAddress}
-                  className="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 text-emerald-400 rounded text-[10px] border border-slate-700 transition-colors"
-                >
-                  {copiedNetInfo ? 'Copied!' : 'Copy IP:Port'}
-                </button>
-              </div>
-            )}
-
-            <div className="flex items-center space-x-2">
-              {isServerRunning && (
-                <div className="flex items-center space-x-1.5 px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-400 font-mono text-xs">
-                  <Clock size={12} className="animate-spin" />
-                  <span>
-                    Auto-stop: {Math.floor(serverTimerSeconds / 60)}:
-                    {(serverTimerSeconds % 60).toString().padStart(2, '0')}
-                  </span>
-                </div>
-              )}
-              <button
-                type="button"
-                onClick={handleToggleSyncServer}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center space-x-1.5 transition-all cursor-pointer ${
-                  isServerRunning
-                    ? 'bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30'
-                    : 'bg-emerald-500 hover:bg-emerald-600 text-slate-950 shadow-md shadow-emerald-500/20'
-                }`}
-              >
-                {isServerRunning ? (
-                  <>
-                    <Square size={13} className="fill-current" />
-                    <span>Stop Server</span>
-                  </>
-                ) : (
-                  <>
-                    <Play size={13} className="fill-current" />
-                    <span>Start Sync Server</span>
-                  </>
-                )}
-              </button>
             </div>
           </div>
         </div>
@@ -399,11 +475,11 @@ export const DeviceSyncManager: React.FC = () => {
       {pairedDevices.length === 0 ? (
         <div className="p-10 text-center border border-slate-800/80 rounded-2xl bg-slate-900/30 space-y-3">
           <div className="w-12 h-12 rounded-2xl bg-slate-800/50 flex items-center justify-center mx-auto text-slate-500">
-            <Smartphone size={24} />
+            <Radio size={24} />
           </div>
           <p className="text-sm font-medium text-slate-300">No paired devices yet</p>
           <p className="text-xs text-slate-500 max-w-md mx-auto">
-            Click <strong>Link New Device</strong> to connect your phone, tablet, or another desktop on the same Wi-Fi using a QR code or 6-digit OTP handshake.
+            Click <strong>Link New Device</strong> to connect your phone or another desktop on the same Wi-Fi.
           </p>
         </div>
       ) : (
@@ -422,13 +498,7 @@ export const DeviceSyncManager: React.FC = () => {
                     <span className="text-sm font-semibold text-white truncate font-sans">
                       {dev.deviceName}
                     </span>
-                    <span
-                      className={`px-2 py-0.5 rounded text-[10px] font-mono border ${
-                        dev.status === 'connected'
-                          ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
-                          : 'bg-slate-800 text-slate-400 border-slate-700'
-                      }`}
-                    >
+                    <span className="px-2 py-0.5 rounded text-[10px] font-mono border bg-emerald-500/10 text-emerald-400 border-emerald-500/20">
                       {dev.status}
                     </span>
                   </div>
@@ -440,184 +510,233 @@ export const DeviceSyncManager: React.FC = () => {
                 </div>
               </div>
 
-              <div className="flex items-center space-x-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => handleDeletePairedDevice(dev.deviceId)}
-                  className="p-2 text-slate-500 hover:text-rose-400 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
-                  title="Unpair Device"
-                >
-                  <Trash2 size={14} />
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => handleDeletePairedDevice(dev.deviceId)}
+                className="p-2 text-slate-500 hover:text-rose-400 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+                title="Unpair Device"
+              >
+                <Trash2 size={14} />
+              </button>
             </div>
           ))}
         </div>
       )}
 
-      {/* Link / Pairing Modal */}
+      {/* Main Pairing Modal */}
       {showPairModal && (
-        <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-5 shadow-2xl animate-in fade-in zoom-in-95 duration-150">
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-5 shadow-2xl">
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
               <div className="flex items-center space-x-2.5">
                 <Radio className="w-5 h-5 text-emerald-400" />
-                <h3 className="text-sm font-semibold text-white">Pair OpTerm Device</h3>
+                <h3 className="text-sm font-semibold text-white">
+                  {isMobile
+                    ? 'Scan Desktop QR Code'
+                    : pairTarget === 'mobile'
+                    ? 'Pair with Mobile Device'
+                    : 'Pair Desktop Workstation'}
+                </h3>
               </div>
               <button
                 type="button"
-                onClick={() => setShowPairModal(false)}
+                onClick={() => {
+                  if (scannerRef.current) {
+                    scannerRef.current.stop().catch(() => {});
+                  }
+                  handleStopSyncServer();
+                  setShowPairModal(false);
+                }}
                 className="p-1 text-slate-400 hover:text-white rounded-lg transition-colors cursor-pointer"
               >
                 <X size={16} />
               </button>
             </div>
 
-            {/* Mode Tabs */}
-            <div className="flex items-center space-x-1.5 p-1 bg-slate-950 border border-slate-800 rounded-xl">
-              <button
-                type="button"
-                onClick={() => setPairMode('qr')}
-                className={`flex-1 py-1.5 rounded-lg text-xs font-semibold flex items-center justify-center space-x-1.5 transition-all cursor-pointer ${
-                  pairMode === 'qr'
-                    ? 'bg-emerald-500 text-slate-950 shadow-sm'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                <QrCode size={13} />
-                <span>Mobile QR Code</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setPairMode('code')}
-                className={`flex-1 py-1.5 rounded-lg text-xs font-semibold flex items-center justify-center space-x-1.5 transition-all cursor-pointer ${
-                  pairMode === 'code'
-                    ? 'bg-emerald-500 text-slate-950 shadow-sm'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                <KeyRound size={13} />
-                <span>One-Time OTP</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setPairMode('connect')}
-                className={`flex-1 py-1.5 rounded-lg text-xs font-semibold flex items-center justify-center space-x-1.5 transition-all cursor-pointer ${
-                  pairMode === 'connect'
-                    ? 'bg-emerald-500 text-slate-950 shadow-sm'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                <Server size={13} />
-                <span>Connect Desktop</span>
-              </button>
-            </div>
-
-            {/* Mode 1: QR Code for Mobile App */}
-            {pairMode === 'qr' && (
-              <div className="text-center space-y-4 py-2">
-                <div className="w-56 h-56 mx-auto bg-white rounded-2xl p-3 flex flex-col items-center justify-center shadow-2xl border-2 border-slate-700">
-                  {qrDataUrl ? (
-                    <img
-                      src={qrDataUrl}
-                      alt="OpTerm Device Sync QR"
-                      className="w-full h-full object-contain rounded-lg"
-                    />
-                  ) : (
-                    <div className="flex flex-col items-center justify-center text-slate-800 space-y-2">
-                      <RefreshCw size={24} className="animate-spin text-slate-400" />
-                      <span className="text-xs font-mono text-slate-500">Generating QR...</span>
-                    </div>
-                  )}
-                </div>
-                <div className="space-y-1">
-                  <p className="text-xs font-medium text-slate-300">
-                    Scan using OpTerm Mobile Camera
-                  </p>
-                  <p className="text-[11px] text-slate-500 max-w-xs mx-auto">
-                    Payload includes hardware device token and ephemeral handshake verification.
-                  </p>
-                </div>
+            {/* Offline Alert if not connected */}
+            {isOffline && !isMobile && (
+              <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs flex items-start space-x-2.5">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>
+                  {pairTarget === 'mobile'
+                    ? 'Not connected to any network. Please connect to Wi-Fi or LAN to pair with your mobile device.'
+                    : 'No active network connection detected. Please connect to a local network to start the sync server.'}
+                </span>
               </div>
             )}
 
-            {/* Mode 2: 6-Digit OTP Code */}
-            {pairMode === 'code' && (
-              <div className="text-center space-y-4 py-3">
-                <div className="space-y-1">
-                  <span className="text-[11px] font-mono text-slate-400">One-Time Pairing Code</span>
-                  <div className="text-3xl font-mono font-bold tracking-widest text-emerald-400 py-2">
-                    {generatedOtp ? `${generatedOtp.slice(0, 3)} ${generatedOtp.slice(3)}` : '------'}
+            {/* CASE 1: Mobile Camera Scanner */}
+            {isMobile && (
+              <div className="space-y-4 text-center">
+                <div className="w-64 h-64 mx-auto bg-black rounded-2xl overflow-hidden border border-slate-700 relative">
+                  <div id="qr-reader" className="w-full h-full" />
+                </div>
+
+                {scannerError && (
+                  <div className="p-2.5 bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs rounded-xl">
+                    {scannerError}
                   </div>
-                </div>
+                )}
 
-                <div className="flex items-center justify-center space-x-1.5 text-xs text-slate-400 font-mono">
-                  <Clock size={13} className="text-amber-400" />
-                  <span>Valid for: {otpExpirySeconds} seconds</span>
-                </div>
-
-                <p className="text-xs text-slate-500">
-                  Enter this code on the connecting device to approve local LAN handshake.
+                <p className="text-xs text-slate-400">
+                  Point camera at the QR code displayed on your OpTerm desktop screen.
                 </p>
               </div>
             )}
 
-            {/* Mode 3: Connect to Remote Desktop IP */}
-            {pairMode === 'connect' && (
-              <form onSubmit={handleConnectRemoteDevice} className="space-y-4 py-1">
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-slate-300">
-                    Host Node IP / Address
-                  </label>
-                  <input
-                    type="text"
-                    value={inputTargetAddress}
-                    onChange={(e) => setInputTargetAddress(e.target.value)}
-                    placeholder="192.168.1.100:4488"
-                    className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs font-mono text-white focus:outline-none focus:border-emerald-500"
-                    required
-                  />
+            {/* CASE 2: Desktop pairing with Mobile (Show QR Code) */}
+            {!isMobile && pairTarget === 'mobile' && (
+              <div className="text-center space-y-4 py-2">
+                <div className="w-56 h-56 mx-auto bg-white rounded-2xl p-3 flex flex-col items-center justify-center shadow-2xl border-2 border-slate-700">
+                  {mobileQrUrl ? (
+                    <img src={mobileQrUrl} alt="OpTerm QR" className="w-full h-full object-contain rounded-lg" />
+                  ) : (
+                    <RefreshCw size={24} className="animate-spin text-slate-600" />
+                  )}
                 </div>
 
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-slate-300">
-                    6-Digit Verification OTP
-                  </label>
-                  <input
-                    type="text"
-                    maxLength={6}
-                    value={inputOtp}
-                    onChange={(e) => setInputOtp(e.target.value)}
-                    placeholder="123456"
-                    className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs font-mono tracking-widest text-emerald-400 focus:outline-none focus:border-emerald-500"
-                    required
-                  />
+                <div className="space-y-1">
+                  <p className="text-xs font-semibold text-white">Scan with OpTerm Mobile App</p>
+                  <p className="text-[11px] text-slate-400">
+                    Host IP: <span className="text-emerald-400 font-mono">{syncNetInfo?.ip}:{syncNetInfo?.port}</span> &bull; OTP: <span className="text-emerald-400 font-mono">{serverOtp}</span>
+                  </p>
                 </div>
+              </div>
+            )}
 
-                {pairStatusMessage && (
-                  <div
-                    className={`p-2.5 rounded-xl text-xs ${
-                      pairStatusMessage.success
-                        ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
-                        : 'bg-rose-500/10 text-rose-400 border border-rose-500/20'
+            {/* CASE 3: Desktop to Desktop (Server vs Client toggle) */}
+            {!isMobile && pairTarget === 'desktop' && (
+              <div className="space-y-4">
+                <div className="flex items-center space-x-1.5 p-1 bg-slate-950 border border-slate-800 rounded-xl">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDesktopRole('server');
+                      handleStartSyncServer();
+                    }}
+                    className={`flex-1 py-1.5 rounded-lg text-xs font-semibold flex items-center justify-center space-x-1.5 transition-all cursor-pointer ${
+                      desktopRole === 'server'
+                        ? 'bg-emerald-500 text-slate-950 shadow-sm'
+                        : 'text-slate-400 hover:text-white'
                     }`}
                   >
-                    {pairStatusMessage.text}
+                    <Server size={13} />
+                    <span>Act as Server</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDesktopRole('client');
+                      handleStopSyncServer();
+                    }}
+                    className={`flex-1 py-1.5 rounded-lg text-xs font-semibold flex items-center justify-center space-x-1.5 transition-all cursor-pointer ${
+                      desktopRole === 'client'
+                        ? 'bg-emerald-500 text-slate-950 shadow-sm'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    <ArrowRightLeft size={13} />
+                    <span>Act as Client</span>
+                  </button>
+                </div>
+
+                {desktopRole === 'server' ? (
+                  <div className="text-center space-y-4 py-2">
+                    <div className="p-4 bg-slate-950 border border-slate-800 rounded-xl space-y-2">
+                      <div className="text-xs text-slate-400">Server Listening on:</div>
+                      <div className="text-sm font-mono font-bold text-emerald-400">
+                        {syncNetInfo?.ip}:{syncNetInfo?.port}
+                      </div>
+                      <div className="pt-2 border-t border-slate-800/80">
+                        <div className="text-xs text-slate-400">Pairing Code (OTP):</div>
+                        <div className="text-2xl font-mono font-bold tracking-widest text-white mt-1">
+                          {serverOtp.slice(0, 3)} {serverOtp.slice(3)}
+                        </div>
+                      </div>
+                    </div>
+                    <p className="text-xs text-slate-400">
+                      On the other computer, choose "Act as Client" and enter this IP & OTP.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-3 py-1">
+                    {!clientHandshakeSuccess ? (
+                      <form onSubmit={handleClientProbe} className="space-y-3">
+                        <div className="space-y-1">
+                          <label className="text-xs font-semibold text-slate-300">
+                            Host Computer IP & Port
+                          </label>
+                          <input
+                            type="text"
+                            value={clientTargetAddress}
+                            onChange={(e) => setClientTargetAddress(e.target.value)}
+                            placeholder="192.168.1.100:42880"
+                            className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs font-mono text-white focus:outline-none focus:border-emerald-500"
+                            required
+                          />
+                        </div>
+
+                        <button
+                          type="submit"
+                          disabled={clientBusy}
+                          className="w-full py-2.5 bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold rounded-xl text-xs transition-all shadow-md shadow-emerald-500/20 cursor-pointer disabled:opacity-50"
+                        >
+                          {clientBusy ? 'Locating Host...' : 'Connect to Host'}
+                        </button>
+                      </form>
+                    ) : (
+                      <form onSubmit={handleClientCommit} className="space-y-3 animate-in fade-in">
+                        <div className="space-y-1">
+                          <label className="text-xs font-semibold text-slate-300">
+                            Enter 6-Digit Pairing OTP
+                          </label>
+                          <input
+                            type="text"
+                            maxLength={6}
+                            value={clientOtp}
+                            onChange={(e) => setClientOtp(e.target.value)}
+                            placeholder="123456"
+                            className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-sm font-mono tracking-widest text-emerald-400 focus:outline-none focus:border-emerald-500"
+                            required
+                            autoFocus
+                          />
+                        </div>
+
+                        <button
+                          type="submit"
+                          disabled={clientBusy}
+                          className="w-full py-2.5 bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold rounded-xl text-xs transition-all shadow-md shadow-emerald-500/20 cursor-pointer disabled:opacity-50"
+                        >
+                          {clientBusy ? 'Verifying & Synchronizing...' : 'Verify OTP & Sync Vault'}
+                        </button>
+                      </form>
+                    )}
                   </div>
                 )}
+              </div>
+            )}
 
-                <button
-                  type="submit"
-                  className="w-full py-2.5 bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold rounded-xl text-xs transition-all shadow-md shadow-emerald-500/20 cursor-pointer"
-                >
-                  Send Connect Request
-                </button>
-              </form>
+            {/* Status Feedback Message */}
+            {statusMessage && (
+              <div
+                className={`p-3 rounded-xl text-xs flex items-start space-x-2 ${
+                  statusMessage.success
+                    ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+                    : 'bg-rose-500/10 text-rose-300 border border-rose-500/20'
+                }`}
+              >
+                {statusMessage.success ? (
+                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                ) : (
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                )}
+                <span>{statusMessage.text}</span>
+              </div>
             )}
 
             <div className="pt-2 border-t border-slate-800 text-center">
               <span className="text-[10px] text-slate-500 font-mono">
-                Encrypted with AES-256-GCM &bull; Local LAN Only
+                Encrypted with Argon2id + AES-256-GCM &bull; Local Subnet Only
               </span>
             </div>
           </div>

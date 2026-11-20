@@ -1,4 +1,5 @@
 <resources>
     <string name="app_name">"OpTerm by Bezn"</string>
     <string name="main_activity_title">"OpTerm by Bezn"</string>
+    <string name="publisher">"Bezn Technologies"</string>
 </resources>

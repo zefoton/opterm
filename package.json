@@ -1,7 +1,9 @@
 {
   "name": "opterm",
   "private": true,
-  "version": "1.4.2",
+  "version": "1.4.3",
+  "author": "Bezn Technologies <support@bezn.me>",
+  "publisher": "Bezn Technologies",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -19,6 +21,7 @@
     "@xterm/xterm": "^5.5.0",
     "allotment": "^1.20.2",
     "clsx": "^2.1.1",
+    "html5-qrcode": "^2.3.8",
     "lucide-react": "^0.454.0",
     "qrcode": "^1.5.4",
     "react": "^18.3.1",

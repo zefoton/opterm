@@ -10,7 +10,6 @@ import {
   MonitorSmartphone,
   ChevronRight,
   Settings,
-  Sparkles,
   Plus,
   Terminal,
 } from 'lucide-react';
@@ -120,14 +119,6 @@ export const MobileMainView: React.FC<MobileMainViewProps> = ({ onSelectOption }
         </div>
 
         <div className="flex items-center space-x-1.5">
-          <button
-            type="button"
-            onClick={() => openDrawer('ai')}
-            className="p-2.5 rounded-xl bg-slate-800/80 text-emerald-400 hover:bg-slate-800 active:scale-95 transition-all border border-slate-700/60 cursor-pointer"
-            title="OpTerm AI"
-          >
-            <Sparkles className="w-4 h-4" />
-          </button>
           <button
             type="button"
             onClick={() => setSettingsModalOpen(true)}

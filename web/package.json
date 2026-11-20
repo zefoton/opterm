@@ -1,7 +1,9 @@
 {
   "name": "opterm-web",
   "private": true,
-  "version": "1.2.3",
+  "version": "1.4.3",
+  "author": "Bezn Technologies <support@bezn.me>",
+  "publisher": "Bezn Technologies",
   "type": "module",
   "scripts": {
     "dev": "vite",
