@@ -407,12 +407,22 @@ export const DOC_PAGES: DocPage[] = [
         table: {
           headers: ['Platform', 'Latest Version', 'Format / Artifact', 'Checksum Status'],
           rows: [
-            ['Windows (x64)', 'v1.4.2', 'OpTerm_1.4.2_x64-setup.exe', 'Verified SHA-256 (d7eefcaa...)'],
-            ['Linux (Debian/Ubuntu)', 'v1.3.2', 'OpTerm_1.3.2_amd64.deb', 'Verified SHA-256 (766ac880...)'],
-            ['Linux (Universal)', 'v1.3.2', 'OpTerm_1.3.2_amd64.AppImage', 'Verified SHA-256 (fd85f346...)'],
-            ['Android (ARM64)', 'v1.3.2', 'OpTerm_1.3.2_arm64.apk', 'Verified SHA-256 (58c6ca9c...)'],
+            ['Windows (x64)', 'v1.4.3', 'OpTerm_1.4.3_x64-setup.exe', 'Verified SHA-256 (cc966aa0...)'],
+            ['Linux (Debian/Ubuntu)', 'v1.4.3', 'OpTerm_1.4.3_amd64.deb', 'Verified SHA-256 (ebccbd83...)'],
+            ['Linux (Universal)', 'v1.4.3', 'OpTerm_1.4.3_amd64.AppImage', 'Verified SHA-256 (3b99472d...)'],
+            ['Android (ARM64)', 'v1.3.3', 'OpTerm_1.3.3_arm64.apk', 'Verified SHA-256 (453fc372...)'],
           ],
         },
+      },
+      {
+        heading: 'OpTerm v1.4.3 (Windows & Linux) & v1.3.3 (Android) (2026-11-20)',
+        bullets: [
+          'P2P Local Device Synchronization: Real in-process TCP server on port 42880 with 3-way OTP handshake and encrypted two-way vault synchronization (Argon2id + AES-256-GCM).',
+          'Native QR Camera Scanner on Mobile (html5-qrcode): Interactive camera QR pairing between desktop and mobile devices.',
+          'Physical LAN IP Detection Fix: Directly queries the primary physical Wi-Fi/Ethernet adapter bound to default gateway, filtering out virtual VPN and WSL subnets (172.16.x.x) with Win32 CREATE_NO_WINDOW silent execution.',
+          'Unified Single-Source-of-Truth Versioning: Managed from root version.json across backend Rust, frontend React, Terms of Service, and update manifest.',
+          'Mobile UI Refinement: Added safe-area insets for camera notch and status bar, clean minimal header, and context-aware bottom navigation bar (Home, Active Terminal, Settings).',
+        ],
       },
       {
         heading: 'Windows (x64) - v1.4.2 (2026-11-19)',
