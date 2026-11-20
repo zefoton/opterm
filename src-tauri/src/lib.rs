@@ -378,21 +378,45 @@ struct LocalNetworkInfo {
     bind_address: String,
 }
 
+static CACHED_LAN_IP: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
 fn get_preferred_lan_ip() -> String {
-    #[cfg(windows)]
-    {
-        use std::process::Command;
-        // Use PowerShell to find the IPv4 address of the physical adapter with the default gateway (WiFi / Ethernet)
-        let ps_cmd = r#"Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway } | Select-Object -ExpandProperty IPv4Address | Where-Object { $_.IPAddress -like '192.168.*' -or $_.IPAddress -like '10.*' -or ($_.IPAddress -ge '172.16.0.0' -and $_.IPAddress -le '172.31.255.255' -and $_.InterfaceAlias -notmatch 'WARP|WSL|vEthernet|VMware|Virtual|Tailscale|wt') } | Select-Object -First 1 -ExpandProperty IPAddress"#;
-        if let Ok(output) = Command::new("powershell").args(["-NoProfile", "-Command", ps_cmd]).output() {
-            let res = String::from_utf8_lossy(&output.stdout).trim().to_string();
-            if !res.is_empty() && res.contains('.') {
-                return res;
-            }
-        }
+    if let Some(cached) = CACHED_LAN_IP.get() {
+        return cached.clone();
     }
 
-    // Fallback: Bind UDP socket to probe routing table
+    let detected = {
+        #[cfg(windows)]
+        {
+            use std::process::Command;
+            use std::os::windows::process::CommandExt;
+            // Query IPv4 address of the physical adapter with the default gateway (WiFi / Ethernet) without spawning a window
+            let ps_cmd = r#"Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway } | Select-Object -ExpandProperty IPv4Address | Where-Object { $_.IPAddress -like '192.168.*' -or $_.IPAddress -like '10.*' -or ($_.IPAddress -ge '172.16.0.0' -and $_.IPAddress -le '172.31.255.255' -and $_.InterfaceAlias -notmatch 'WARP|WSL|vEthernet|VMware|Virtual|Tailscale|wt') } | Select-Object -First 1 -ExpandProperty IPAddress"#;
+            let mut cmd = Command::new("powershell");
+            cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
+            cmd.args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", ps_cmd]);
+            if let Ok(output) = cmd.output() {
+                let res = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                if !res.is_empty() && res.contains('.') {
+                    res
+                } else {
+                    probe_socket_ip()
+                }
+            } else {
+                probe_socket_ip()
+            }
+        }
+        #[cfg(not(windows))]
+        {
+            probe_socket_ip()
+        }
+    };
+
+    let _ = CACHED_LAN_IP.set(detected.clone());
+    detected
+}
+
+fn probe_socket_ip() -> String {
     match std::net::UdpSocket::bind("0.0.0.0:0") {
         Ok(socket) => {
             if socket.connect("192.168.1.1:80").is_ok() {

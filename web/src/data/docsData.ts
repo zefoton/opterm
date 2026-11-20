@@ -69,7 +69,7 @@ export const DOC_PAGES: DocPage[] = [
         code: {
           lang: 'bash',
           caption: 'Install via .deb (Ubuntu/Debian) or run AppImage directly',
-          content: `# Option 1: Debian / Ubuntu package\nsudo apt install ./OpTerm_1.3.3_amd64.deb\nopterm\n\n# Option 2: Universal AppImage\nchmod +x OpTerm_1.3.3_amd64.AppImage\n./OpTerm_1.3.3_amd64.AppImage`,
+          content: `# Option 1: Debian / Ubuntu package\nsudo apt install ./OpTerm_1.4.3_amd64.deb\nopterm\n\n# Option 2: Universal AppImage\nchmod +x OpTerm_1.4.3_amd64.AppImage\n./OpTerm_1.4.3_amd64.AppImage`,
         },
       },
       {

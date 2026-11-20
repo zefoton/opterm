@@ -3,20 +3,20 @@
         "windows-x86_64": {
             "url": "https://opterm.beznproject.com/downloads/OpTerm_1.4.3_x64-setup.exe",
             "signature": "",
-            "sha256": "5684a53f342fe3e99f056eb7bff2ab9fc1fb6416ded4ba90ca0b90ebca508ae0",
+            "sha256": "cc966aa00adc0af80c23c5f01b2066b50e4d3616fa2b1a7815e6c3d9ea3eb905",
             "version": "1.4.3"
         },
         "linux-x86_64-deb": {
-            "url": "https://opterm.beznproject.com/downloads/OpTerm_1.3.3_amd64.deb",
+            "url": "https://opterm.beznproject.com/downloads/OpTerm_1.4.3_amd64.deb",
             "signature": "",
-            "sha256": "766ac880e8d4a20d8f4c478f6b6189b61debcabc2ec69795d296d8befc2226a1",
-            "version": "1.3.3"
+            "sha256": "ebccbd83dbdfa09b560988f5ad297c577f190b2af904e0629c855491cd674a4d",
+            "version": "1.4.3"
         },
         "linux-x86_64-appimage": {
-            "url": "https://opterm.beznproject.com/downloads/OpTerm_1.3.3_amd64.AppImage",
+            "url": "https://opterm.beznproject.com/downloads/OpTerm_1.4.3_amd64.AppImage",
             "signature": "",
-            "sha256": "fd85f346ec2170d2460f18082604cb618ddff1bb873915b69c46b15b80d0e13a",
-            "version": "1.3.3"
+            "sha256": "3b99472d857818669c6224a76abbc0f70c1a353bf58a9860b010872ed1e63416",
+            "version": "1.4.3"
         },
         "android-arm64": {
             "url": "https://opterm.beznproject.com/downloads/OpTerm_1.3.3_arm64.apk",
