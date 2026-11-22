@@ -56,8 +56,8 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
   const highlights = [
     {
       icon: Terminal,
-      title: 'Unlimited Scrollback Buffer',
-      desc: '1,000,000 lines of GPU-accelerated terminal history without slicing or stream truncation.',
+      title: 'Configurable Scrollback Buffer',
+      desc: 'High-performance GPU-accelerated terminal buffer up to 100,000 lines with WebGL rendering.',
     },
     {
       icon: Activity,

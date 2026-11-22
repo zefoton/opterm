@@ -69,7 +69,7 @@ export const App: React.FC = () => {
         e.preventDefault();
       }
 
-      // Terminal Font Zoom (Ctrl + Plus, Ctrl + Minus, Ctrl + 0)
+      // Terminal Font Zoom (Ctrl + Plus, Ctrl + Minus)
       if (e.ctrlKey || e.metaKey) {
         if (e.key === '=' || e.key === '+' || e.code === 'NumpadAdd' || e.code === 'Equal') {
           e.preventDefault();
@@ -81,10 +81,6 @@ export const App: React.FC = () => {
           const s = useAppStore.getState().settings;
           const next = Math.max((s.fontSize || 14) - 1, 8);
           useAppStore.getState().saveSettings({ ...s, fontSize: next });
-        } else if (e.key === '0' || e.code === 'Numpad0' || e.code === 'Digit0') {
-          e.preventDefault();
-          const s = useAppStore.getState().settings;
-          useAppStore.getState().saveSettings({ ...s, fontSize: 14 });
         }
       }
 
@@ -146,15 +142,7 @@ export const App: React.FC = () => {
         }
       }
 
-      // Ctrl+W: Close active pane or active tab
-      if (e.ctrlKey && (e.key === 'w' || e.key === 'W')) {
-        e.preventDefault();
-        if (activePaneId) {
-          closePane(activePaneId);
-        } else if (activeTabId) {
-          closeTerminalTab(activeTabId);
-        }
-      }
+
     };
 
     const handleGlobalWheel = (e: WheelEvent) => {

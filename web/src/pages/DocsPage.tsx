@@ -18,6 +18,12 @@ import {
   SpeedtestIllustration,
   PortForwardIllustration,
 } from '../components/Illustrations';
+import {
+  InteractiveShortcutsFinder,
+  TerminalInteractiveDemo,
+  DeviceSyncSimulator,
+  SpeedtestInteractiveSandbox,
+} from '../components/InteractiveDocPlayground';
 
 interface DocsPageProps {
   slug: string;
@@ -112,6 +118,28 @@ export const DocsPage: React.FC<DocsPageProps> = ({ slug, navigate }) => {
             </h1>
             <p className="text-sm text-slate-400 leading-relaxed">{currentPage.summary}</p>
           </header>
+
+          {/* Interactive Playground Sandbox */}
+          {currentPage.slug === 'shortcuts' && (
+            <div className="pt-2">
+              <InteractiveShortcutsFinder />
+            </div>
+          )}
+          {currentPage.slug === 'terminal' && (
+            <div className="pt-2">
+              <TerminalInteractiveDemo />
+            </div>
+          )}
+          {currentPage.slug === 'device-sync' && (
+            <div className="pt-2">
+              <DeviceSyncSimulator />
+            </div>
+          )}
+          {currentPage.slug === 'network-tools' && (
+            <div className="pt-2">
+              <SpeedtestInteractiveSandbox />
+            </div>
+          )}
 
           {/* Sections */}
           <div className="space-y-7">

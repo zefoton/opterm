@@ -188,13 +188,7 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
           }
           return false;
         }
-        // Zoom Reset: Ctrl + 0
-        if (e.key === '0' || e.code === 'Numpad0' || e.code === 'Digit0') {
-          if (e.type === 'keydown') {
-            handleZoomReset();
-          }
-          return false;
-        }
+
         // Ctrl + Shift + C: Copy selected text to system clipboard
         if (e.shiftKey && (e.key === 'C' || e.key === 'c' || e.code === 'KeyC')) {
           if (e.type === 'keydown') {

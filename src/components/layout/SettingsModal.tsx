@@ -779,12 +779,16 @@ export const SettingsModal: React.FC = () => {
                       <td className="px-3 py-1.5 text-emerald-400">Alt+Shift+D</td>
                     </tr>
                     <tr>
-                      <td className="px-3 py-1.5 text-slate-200 font-sans">Find in Terminal Buffer</td>
-                      <td className="px-3 py-1.5 text-emerald-400">Ctrl+F</td>
+                      <td className="px-3 py-1.5 text-slate-200 font-sans">Copy Selected Text</td>
+                      <td className="px-3 py-1.5 text-emerald-400">Ctrl+Shift+C</td>
                     </tr>
                     <tr>
-                      <td className="px-3 py-1.5 text-slate-200 font-sans">Close Active Pane / Tab</td>
-                      <td className="px-3 py-1.5 text-emerald-400">Ctrl+W</td>
+                      <td className="px-3 py-1.5 text-slate-200 font-sans">Paste Clipboard Text</td>
+                      <td className="px-3 py-1.5 text-emerald-400">Ctrl+Shift+V</td>
+                    </tr>
+                    <tr>
+                      <td className="px-3 py-1.5 text-slate-200 font-sans">Zoom In / Zoom Out Font</td>
+                      <td className="px-3 py-1.5 text-emerald-400">Ctrl+= / Ctrl+-</td>
                     </tr>
                     <tr>
                       <td className="px-3 py-1.5 text-slate-200 font-sans">Quick Command Palette</td>
