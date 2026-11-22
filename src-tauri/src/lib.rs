@@ -888,16 +888,44 @@ async fn query_ai_agent(
         .map_err(|e| e.to_string())
 }
 
+#[cfg(target_os = "windows")]
+fn register_opterm_protocol() {
+    use std::os::windows::process::CommandExt;
+    if let Ok(exe_path) = std::env::current_exe() {
+        let exe_str = exe_path.to_string_lossy().to_string();
+        let _ = std::process::Command::new("reg")
+            .args(&["add", "HKCU\\Software\\Classes\\opterm", "/ve", "/d", "URL:OpTerm Protocol", "/f"])
+            .creation_flags(0x08000000)
+            .status();
+        let _ = std::process::Command::new("reg")
+            .args(&["add", "HKCU\\Software\\Classes\\opterm", "/v", "URL Protocol", "/d", "", "/f"])
+            .creation_flags(0x08000000)
+            .status();
+        let cmd = format!("\"{}\" \"%1\"", exe_str);
+        let _ = std::process::Command::new("reg")
+            .args(&["add", "HKCU\\Software\\Classes\\opterm\\shell\\open\\command", "/ve", "/d", &cmd, "/f"])
+            .creation_flags(0x08000000)
+            .status();
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default();
 
     #[cfg(desktop)]
-    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
         if let Some(main_window) = app.get_webview_window("main") {
             let _ = main_window.show();
             let _ = main_window.unminimize();
             let _ = main_window.set_focus();
+
+            use tauri::Emitter;
+            for arg in &args {
+                if arg.starts_with("opterm://") {
+                    let _ = main_window.emit("opterm-deep-link", arg);
+                }
+            }
         }
     }));
 
@@ -936,6 +964,19 @@ pub fn run() {
                 let _ = main_window.show();
                 let _ = main_window.unminimize();
                 let _ = main_window.set_focus();
+            }
+
+            #[cfg(target_os = "windows")]
+            register_opterm_protocol();
+
+            // Emit deep link if initial process launched with opterm:// argument
+            use tauri::Emitter;
+            for arg in std::env::args() {
+                if arg.starts_with("opterm://") {
+                    if let Some(main_window) = app.get_webview_window("main") {
+                        let _ = main_window.emit("opterm-deep-link", &arg);
+                    }
+                }
             }
 
             println!("[OpTerm] Core services initialized successfully.");

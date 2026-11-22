@@ -1,7 +1,7 @@
 {
   "name": "opterm",
   "private": true,
-  "version": "1.4.4",
+  "version": "1.0.1",
   "author": "Bezn Technologies <support@bezn.me>",
   "publisher": "Bezn Technologies",
   "type": "module",

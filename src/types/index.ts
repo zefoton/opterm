@@ -241,6 +241,47 @@ export interface DeviceIdentity {
   status: 'connected' | 'disconnected' | 'syncing';
 }
 
+export interface CloudUser {
+  id: number;
+  name: string;
+  email: string;
+  role: 'admin' | 'user';
+  bezn_id?: string;
+  token?: string;
+}
+
+export interface TeamServer {
+  id: string;
+  name: string;
+  host: string;
+  port: number;
+  username: string;
+  encrypted_payload?: string;
+  updated_at: string;
+}
+
+export interface CloudTeam {
+  id: number;
+  name: string;
+  slug: string;
+  description?: string;
+  role: 'manager' | 'member';
+  is_owner: boolean;
+  member_count: number;
+  servers: TeamServer[];
+}
+
+export interface RemoteAppConfig {
+  success: boolean;
+  app_name: string;
+  version: string;
+  release_date: string;
+  terms_of_service: string;
+  privacy_policy: string;
+  active_platforms: string[];
+  timestamp: number;
+}
+
 export type AppView =
   | 'hosts'
   | 'workspaces'
@@ -251,4 +292,5 @@ export type AppView =
   | 'snippets'
   | 'net_tools'
   | 'known_hosts'
+  | 'teams'
   | 'devices';

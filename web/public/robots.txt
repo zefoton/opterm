@@ -1,4 +1,2 @@
 User-agent: *
-Allow: /
-
-Sitemap: https://opterm.beznproject.com/sitemap.xml
+Disallow:

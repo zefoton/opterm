@@ -10,7 +10,7 @@ import { KeyManager } from './components/vault/KeyManager';
 import { PortForwardManager } from './components/vault/PortForwardManager';
 import { SnippetManager } from './components/vault/SnippetManager';
 import { KnownHostManager } from './components/vault/KnownHostManager';
-import { DeviceSyncManager } from './components/vault/DeviceSyncManager';
+import { TeamManager } from './components/team/TeamManager';
 import { SftpManager } from './components/sftp/SftpManager';
 import { WorkspaceManager } from './components/vault/WorkspaceManager';
 import { NetworkToolsView } from './components/net_tools/NetworkToolsView';
@@ -294,11 +294,11 @@ export const App: React.FC = () => {
                   )}
                   {mobileActiveView === 'devices' && (
                     <MobileSubViewWrapper
-                      title="Device Sync"
-                      subtitle="Sinkronisasi antar perangkat"
+                      title="Enterprise Teams"
+                      subtitle="Multi-tenant server inventories"
                       onBack={() => setMobileActiveView(null)}
                     >
-                      <DeviceSyncManager />
+                      <TeamManager />
                     </MobileSubViewWrapper>
                   )}
                 </>
@@ -313,7 +313,7 @@ export const App: React.FC = () => {
                   {currentView === 'snippets' && <SnippetManager />}
                   {currentView === 'net_tools' && <NetworkToolsView />}
                   {currentView === 'known_hosts' && <KnownHostManager />}
-                  {currentView === 'devices' && <DeviceSyncManager />}
+                  {(currentView === 'teams' || currentView === 'devices') && <TeamManager />}
                 </>
               )}
             </>

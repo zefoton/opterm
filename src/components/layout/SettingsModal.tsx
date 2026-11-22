@@ -24,7 +24,9 @@ import { AppSettings } from '../../types';
 import { TERMINAL_THEMES } from '../../themes/terminalThemes';
 import { UI_THEMES, applyUiTheme } from '../../themes/uiThemes';
 import { useIsMobile } from '../../hooks/useIsMobile';
-import { APP_VERSIONS } from '../../version';
+import { APP_VERSIONS, setDynamicAppConfig } from '../../version';
+import { CloudSyncService } from '../../services/cloudSyncService';
+import { RemoteAppConfig } from '../../types';
 import logoImg from '../../assets/logo.png';
 
 export const SettingsModal: React.FC = () => {
@@ -91,6 +93,22 @@ export const SettingsModal: React.FC = () => {
       setKeepAliveInterval(settings.keepAliveInterval || 15);
     }
   }, [settingsModalOpen, settings]);
+
+  // Dynamic Remote Web Config (Version 1.0.1, ToS, Privacy Policy)
+  const [remoteConfig, setRemoteConfig] = useState<RemoteAppConfig | null>(null);
+  const [showTosModal, setShowTosModal] = useState(false);
+
+  useEffect(() => {
+    if (settingsModalOpen) {
+      CloudSyncService.fetchAppConfig()
+        .then((cfg) => {
+          if (cfg) {
+            setRemoteConfig(cfg);
+            setDynamicAppConfig(cfg.version, cfg.terms_of_service, cfg.privacy_policy);
+          }
+        });
+    }
+  }, [settingsModalOpen]);
 
   // Model loading state
   const [isLoadingModels, setIsLoadingModels] = useState(false);
@@ -951,20 +969,58 @@ export const SettingsModal: React.FC = () => {
                 </p>
               </div>
 
-              <div className="flex items-center space-x-2 pt-1">
-                <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-mono font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-                  Version {currentAppVersion}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => checkForUpdates()}
-                  disabled={isCheckingUpdate}
-                  className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors cursor-pointer"
-                >
-                  <RefreshCw className={`w-3 h-3 ${isCheckingUpdate ? 'animate-spin' : ''}`} />
-                  <span>{isCheckingUpdate ? 'Checking...' : 'Check for Updates'}</span>
-                </button>
+              <div className="flex flex-col items-center space-y-2 pt-1">
+                <div className="flex items-center space-x-2">
+                  <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-mono font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                    Version {remoteConfig?.version || currentAppVersion}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => checkForUpdates()}
+                    disabled={isCheckingUpdate}
+                    className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors cursor-pointer"
+                  >
+                    <RefreshCw className={`w-3 h-3 ${isCheckingUpdate ? 'animate-spin' : ''}`} />
+                    <span>{isCheckingUpdate ? 'Checking...' : 'Check for Updates'}</span>
+                  </button>
+                </div>
+                {remoteConfig && (
+                  <span className="text-[10px] font-mono text-slate-400 flex items-center space-x-1">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                    <span>Remote Config Synced: {remoteConfig.app_name} (DB Port 4353)</span>
+                  </span>
+                )}
               </div>
+
+              {/* Dynamic Remote Terms of Service & Privacy Policy from PostgreSQL Database */}
+              {remoteConfig?.terms_of_service && (
+                <div className="w-full max-w-md text-left p-3.5 rounded-xl bg-slate-900/80 border border-slate-800 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-slate-200 flex items-center space-x-1.5">
+                      <Lock className="w-3.5 h-3.5 text-blue-400" />
+                      <span>Enterprise Policies & Compliance</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowTosModal(!showTosModal)}
+                      className="text-[11px] text-blue-400 hover:text-blue-300 font-medium"
+                    >
+                      {showTosModal ? 'Sembunyikan' : 'Lihat Ketentuan (ToS)'}
+                    </button>
+                  </div>
+                  {showTosModal && (
+                    <div className="p-3 rounded-lg bg-slate-950 border border-slate-800/80 max-h-48 overflow-y-auto text-[11px] text-slate-300 font-mono whitespace-pre-wrap leading-relaxed">
+                      {remoteConfig.terms_of_service}
+                      {remoteConfig.privacy_policy && (
+                        <>
+                          {'\n\n----------------------------------------\n\n'}
+                          {remoteConfig.privacy_policy}
+                        </>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {isCheckingUpdate ? (
                 <div className="w-full max-w-md p-3 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-center space-x-2 text-xs text-slate-400">

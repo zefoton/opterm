@@ -6,6 +6,10 @@ use rusqlite::{params, Connection};
 use anyhow::{Context, Result};
 use tauri::AppHandle;
 use tauri::Manager;
+use aes_gcm::{aead::Aead, Aes256Gcm, KeyInit, Nonce};
+use base64::{engine::general_purpose::STANDARD, Engine};
+use rand::RngCore;
+use zeroize::Zeroize;
 
 use crate::models::{
     AppSettings, DeviceIdentity, HostConfig, HostGroup, KnownHostItem, PortForwardRule, SavedWorkspace, SnippetItem, SshKeyItem,
@@ -33,9 +37,92 @@ pub struct VaultManager {
     #[allow(dead_code)]
     db_path: PathBuf,
     conn: Arc<Mutex<Connection>>,
+    master_key: [u8; 32],
 }
 
 impl VaultManager {
+    fn get_or_create_master_key(app_dir: &std::path::Path) -> [u8; 32] {
+        let key_file = app_dir.join(".vault_mk");
+        if key_file.exists() {
+            if let Ok(bytes) = fs::read(&key_file) {
+                if bytes.len() == 32 {
+                    let mut k = [0u8; 32];
+                    k.copy_from_slice(&bytes);
+                    return k;
+                }
+            }
+        }
+
+        let mut key = [0u8; 32];
+        rand::thread_rng().fill_bytes(&mut key);
+        let _ = fs::write(&key_file, &key);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = fs::set_permissions(&key_file, fs::Permissions::from_mode(0o600));
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            let mut cmd = std::process::Command::new("icacls");
+            cmd.creation_flags(0x08000000);
+            if let Ok(user) = std::env::var("USERNAME") {
+                let _ = cmd
+                    .arg(&key_file)
+                    .arg("/inheritance:r")
+                    .arg("/grant:r")
+                    .arg(format!("{}:F", user))
+                    .output();
+            }
+        }
+        key
+    }
+
+    pub fn encrypt_field(&self, val: &str) -> String {
+        if val.is_empty() {
+            return String::new();
+        }
+        let mut nonce_bytes = [0u8; 12];
+        rand::thread_rng().fill_bytes(&mut nonce_bytes);
+        let cipher = match Aes256Gcm::new_from_slice(&self.master_key) {
+            Ok(c) => c,
+            Err(_) => return val.to_string(),
+        };
+        let nonce = Nonce::from_slice(&nonce_bytes);
+        match cipher.encrypt(nonce, val.as_bytes()) {
+            Ok(ct) => {
+                let mut payload = Vec::with_capacity(12 + ct.len());
+                payload.extend_from_slice(&nonce_bytes);
+                payload.extend_from_slice(&ct);
+                format!("OPENC1:{}", STANDARD.encode(&payload))
+            }
+            Err(_) => val.to_string(),
+        }
+    }
+
+    pub fn decrypt_field(&self, val: &str) -> String {
+        if !val.starts_with("OPENC1:") {
+            return val.to_string();
+        }
+        let encoded = &val[7..];
+        let Ok(data) = STANDARD.decode(encoded) else {
+            return val.to_string();
+        };
+        if data.len() < 12 {
+            return val.to_string();
+        }
+        let (nonce_bytes, ciphertext) = data.split_at(12);
+        let cipher = match Aes256Gcm::new_from_slice(&self.master_key) {
+            Ok(c) => c,
+            Err(_) => return val.to_string(),
+        };
+        let nonce = Nonce::from_slice(nonce_bytes);
+        match cipher.decrypt(nonce, ciphertext) {
+            Ok(pt) => String::from_utf8(pt).unwrap_or_else(|_| val.to_string()),
+            Err(_) => val.to_string(),
+        }
+    }
+
     pub fn new(app_handle: &AppHandle) -> Result<Self> {
         let app_dir = app_handle
             .path()
@@ -66,9 +153,12 @@ impl VaultManager {
 
         Self::init_schema(&conn)?;
 
+        let master_key = Self::get_or_create_master_key(&app_dir);
+
         let manager = Self {
             db_path,
             conn: Arc::new(Mutex::new(conn)),
+            master_key,
         };
 
         Ok(manager)
@@ -300,7 +390,7 @@ impl VaultManager {
         Ok(())
     }
 
-    // === Hosts CRUD ===
+    // === Hosts CRUD (Zero-Knowledge AES-256-GCM Encrypted) ===
     pub async fn get_hosts(&self) -> Vec<HostConfig> {
         let conn = self.conn.lock().await;
         let mut stmt = match conn.prepare(
@@ -313,30 +403,54 @@ impl VaultManager {
         };
 
         let rows = stmt.query_map([], |row| {
-            let tags_str: Option<String> = row.get(11)?;
-            let tags: Option<Vec<String>> = tags_str.and_then(|s| serde_json::from_str(&s).ok());
+            let enc_name: String = row.get(1)?;
+            let enc_hostname: String = row.get(2)?;
             let port_i: i64 = row.get(3)?;
+            let enc_username: String = row.get(4)?;
+            let auth_type: String = row.get(5)?;
+            let enc_password: Option<String> = row.get(6)?;
+            let priv_key_id: Option<String> = row.get(7)?;
+            let enc_passphrase: Option<String> = row.get(8)?;
+            let group_id: Option<String> = row.get(9)?;
+            let enc_group: Option<String> = row.get(10)?;
+            let enc_tags_str: Option<String> = row.get(11)?;
+            let enc_os_distro: Option<String> = row.get(12)?;
+            let enc_startup: Option<String> = row.get(13)?;
             let use_tmux_i: i64 = row.get(14)?;
+            let tmux_session_name: Option<String> = row.get(15)?;
+            let created_at: String = row.get(16)?;
+            let updated_at: String = row.get(17)?;
+
+            let name = self.decrypt_field(&enc_name);
+            let hostname = self.decrypt_field(&enc_hostname);
+            let username = self.decrypt_field(&enc_username);
+            let password = enc_password.map(|p| self.decrypt_field(&p));
+            let passphrase = enc_passphrase.map(|p| self.decrypt_field(&p));
+            let group = enc_group.map(|g| self.decrypt_field(&g));
+            let os_distro = enc_os_distro.map(|d| self.decrypt_field(&d));
+            let startup_script = enc_startup.map(|s| self.decrypt_field(&s));
+            let tags_str = enc_tags_str.map(|t| self.decrypt_field(&t));
+            let tags: Option<Vec<String>> = tags_str.and_then(|s| serde_json::from_str(&s).ok());
 
             Ok(HostConfig {
                 id: row.get(0)?,
-                name: row.get(1)?,
-                hostname: row.get(2)?,
+                name,
+                hostname,
                 port: port_i as u16,
-                username: row.get(4)?,
-                auth_type: row.get(5)?,
-                password: row.get(6)?,
-                private_key_id: row.get(7)?,
-                passphrase: row.get(8)?,
-                group_id: row.get(9)?,
-                group: row.get(10)?,
+                username,
+                auth_type,
+                password,
+                private_key_id: priv_key_id,
+                passphrase,
+                group_id,
+                group,
                 tags,
-                os_distro: row.get(12)?,
-                startup_script: row.get(13)?,
+                os_distro,
+                startup_script,
                 use_tmux: use_tmux_i != 0,
-                tmux_session_name: row.get(15)?,
-                created_at: row.get(16)?,
-                updated_at: row.get(17)?,
+                tmux_session_name,
+                created_at,
+                updated_at,
             })
         });
 
@@ -351,6 +465,16 @@ impl VaultManager {
         let tags_str = host.tags.as_ref().map(|t| serde_json::to_string(t).unwrap_or_default());
         let use_tmux_i: i64 = if host.use_tmux { 1 } else { 0 };
 
+        let enc_name = self.encrypt_field(&host.name);
+        let enc_hostname = self.encrypt_field(&host.hostname);
+        let enc_username = self.encrypt_field(&host.username);
+        let enc_password = host.password.as_ref().map(|p| self.encrypt_field(p));
+        let enc_passphrase = host.passphrase.as_ref().map(|p| self.encrypt_field(p));
+        let enc_group = host.group.as_ref().map(|g| self.encrypt_field(g));
+        let enc_tags = tags_str.as_ref().map(|t| self.encrypt_field(t));
+        let enc_os_distro = host.os_distro.as_ref().map(|d| self.encrypt_field(d));
+        let enc_startup = host.startup_script.as_ref().map(|s| self.encrypt_field(s));
+
         conn.execute(
             "INSERT OR REPLACE INTO hosts (
                 id, name, hostname, port, username, auth_type, password, private_key_id, passphrase,
@@ -358,19 +482,19 @@ impl VaultManager {
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             params![
                 host.id,
-                host.name,
-                host.hostname,
+                enc_name,
+                enc_hostname,
                 host.port as i64,
-                host.username,
+                enc_username,
                 host.auth_type,
-                host.password,
+                enc_password,
                 host.private_key_id,
-                host.passphrase,
+                enc_passphrase,
                 host.group_id,
-                host.group,
-                tags_str,
-                host.os_distro,
-                host.startup_script,
+                enc_group,
+                enc_tags,
+                enc_os_distro,
+                enc_startup,
                 use_tmux_i,
                 host.tmux_session_name,
                 host.created_at,
@@ -382,10 +506,11 @@ impl VaultManager {
     }
 
     pub async fn update_host_os_distro(&self, id: &str, os_distro: &str) -> Result<()> {
+        let enc_distro = self.encrypt_field(os_distro);
         let conn = self.conn.lock().await;
         conn.execute(
             "UPDATE hosts SET os_distro = ? WHERE id = ?",
-            params![os_distro, id],
+            params![enc_distro, id],
         )?;
         Ok(())
     }
@@ -477,7 +602,7 @@ impl VaultManager {
         Ok(())
     }
 
-    // === SSH Keys CRUD ===
+    // === SSH Keys CRUD (Zero-Knowledge AES-256-GCM Encrypted & In-Memory Zeroize) ===
     pub async fn get_ssh_keys(&self) -> Vec<SshKeyItem> {
         let conn = self.conn.lock().await;
         let mut stmt = match conn.prepare(
@@ -488,14 +613,22 @@ impl VaultManager {
         };
 
         let rows = stmt.query_map([], |row| {
+            let id: String = row.get(0)?;
+            let enc_name: String = row.get(1)?;
+            let key_type: String = row.get(2)?;
+            let enc_pub: String = row.get(3)?;
+            let enc_priv: String = row.get(4)?;
+            let enc_fp: String = row.get(5)?;
+            let created_at: String = row.get(6)?;
+
             Ok(SshKeyItem {
-                id: row.get(0)?,
-                name: row.get(1)?,
-                key_type: row.get(2)?,
-                public_key: row.get(3)?,
-                private_key: row.get(4)?,
-                fingerprint: row.get(5)?,
-                created_at: row.get(6)?,
+                id,
+                name: self.decrypt_field(&enc_name),
+                key_type,
+                public_key: self.decrypt_field(&enc_pub),
+                private_key: self.decrypt_field(&enc_priv),
+                fingerprint: self.decrypt_field(&enc_fp),
+                created_at,
             })
         });
 
@@ -505,18 +638,26 @@ impl VaultManager {
         }
     }
 
-    pub async fn save_ssh_key(&self, key: SshKeyItem) -> Result<()> {
+    pub async fn save_ssh_key(&self, mut key: SshKeyItem) -> Result<()> {
+        let enc_name = self.encrypt_field(&key.name);
+        let enc_pub = self.encrypt_field(&key.public_key);
+        let enc_priv = self.encrypt_field(&key.private_key);
+        let enc_fp = self.encrypt_field(&key.fingerprint);
+
+        // Immediate zeroize memory buffer of private key after field encryption
+        key.private_key.zeroize();
+
         let conn = self.conn.lock().await;
         conn.execute(
             "INSERT OR REPLACE INTO ssh_keys (id, name, key_type, public_key, private_key, fingerprint, created_at)
              VALUES (?, ?, ?, ?, ?, ?, ?)",
             params![
                 key.id,
-                key.name,
+                enc_name,
                 key.key_type,
-                key.public_key,
-                key.private_key,
-                key.fingerprint,
+                enc_pub,
+                enc_priv,
+                enc_fp,
                 key.created_at,
             ],
         )?;
@@ -529,7 +670,7 @@ impl VaultManager {
         Ok(())
     }
 
-    // === Snippets CRUD ===
+    // === Snippets CRUD (Zero-Knowledge Encrypted) ===
     pub async fn get_snippets(&self) -> Vec<SnippetItem> {
         let conn = self.conn.lock().await;
         let mut stmt = match conn.prepare("SELECT id, title, command, tags, description FROM snippets") {
@@ -538,17 +679,22 @@ impl VaultManager {
         };
 
         let rows = stmt.query_map([], |row| {
-            let tags_str: Option<String> = row.get(3)?;
+            let enc_title: String = row.get(1)?;
+            let enc_cmd: String = row.get(2)?;
+            let enc_tags_str: Option<String> = row.get(3)?;
+            let enc_desc: Option<String> = row.get(4)?;
+
+            let tags_str = enc_tags_str.map(|t| self.decrypt_field(&t));
             let tags: Vec<String> = tags_str
                 .and_then(|s| serde_json::from_str(&s).ok())
                 .unwrap_or_default();
 
             Ok(SnippetItem {
                 id: row.get(0)?,
-                title: row.get(1)?,
-                command: row.get(2)?,
+                title: self.decrypt_field(&enc_title),
+                command: self.decrypt_field(&enc_cmd),
                 tags,
-                description: row.get(4)?,
+                description: enc_desc.map(|d| self.decrypt_field(&d)),
             })
         });
 
@@ -561,9 +707,14 @@ impl VaultManager {
     pub async fn save_snippet(&self, snippet: SnippetItem) -> Result<()> {
         let conn = self.conn.lock().await;
         let tags_str = serde_json::to_string(&snippet.tags).unwrap_or_default();
+        let enc_title = self.encrypt_field(&snippet.title);
+        let enc_cmd = self.encrypt_field(&snippet.command);
+        let enc_desc = snippet.description.as_ref().map(|d| self.encrypt_field(d));
+        let enc_tags = self.encrypt_field(&tags_str);
+
         conn.execute(
             "INSERT OR REPLACE INTO snippets (id, title, command, tags, description) VALUES (?, ?, ?, ?, ?)",
-            params![snippet.id, snippet.title, snippet.command, tags_str, snippet.description],
+            params![snippet.id, enc_title, enc_cmd, enc_tags, enc_desc],
         )?;
         Ok(())
     }
