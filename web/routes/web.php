@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Route;
 // Public Pages
 Route::get('/', [HomeController::class, 'index'])->name('home');
 Route::get('/downloads', [HomeController::class, 'downloads'])->name('downloads');
+Route::get('/download', [HomeController::class, 'downloads']);
 Route::get('/docs', [DocsController::class, 'index'])->name('docs.index');
 Route::get('/docs/{slug}', [DocsController::class, 'show'])->name('docs.show');
 Route::get('/contact', [ContactController::class, 'show'])->name('contact');
