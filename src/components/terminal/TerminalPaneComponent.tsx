@@ -90,12 +90,6 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
     }
   };
 
-  const handleZoomReset = () => {
-    const s = useAppStore.getState().settings;
-    useAppStore.getState().saveSettings({ ...s, fontSize: 14 });
-    triggerZoomFeedback(14);
-  };
-
   const isFocused = activePaneId === paneId;
   const host = hosts.find((h) => h.id === hostId);
   const isLocalHost =

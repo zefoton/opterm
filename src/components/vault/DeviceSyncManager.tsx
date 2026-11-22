@@ -16,6 +16,9 @@ import {
   CheckCircle2,
   AlertCircle,
   ChevronDown,
+  Camera,
+  Key,
+  ShieldCheck,
 } from 'lucide-react';
 import { TauriIpcService } from '../../services/tauriIpc';
 import { useIsMobile } from '../../hooks/useIsMobile';
@@ -47,6 +50,11 @@ export const DeviceSyncManager: React.FC = () => {
 
   // Mobile Camera Scanner state
   const [scannerError, setScannerError] = useState<string | null>(null);
+  const [isScannerStarting, setIsScannerStarting] = useState(false);
+  const [mobilePairMode, setMobilePairMode] = useState<'camera' | 'manual'>('camera');
+  const [mobileManualHost, setMobileManualHost] = useState('');
+  const [mobileManualOtp, setMobileManualOtp] = useState('');
+  const [isManualPairing, setIsManualPairing] = useState(false);
   const scannerRef = useRef<Html5Qrcode | null>(null);
 
   // Desktop Client Connect state
@@ -141,54 +149,145 @@ export const DeviceSyncManager: React.FC = () => {
     }
   }, [showPairModal, pairTarget, isMobile, identity, syncNetInfo, serverOtp]);
 
-  // Clean camera scanner on unmount or modal close
+  // Auto-start camera scanner on Mobile when showPairModal is opened and in camera mode
+  useEffect(() => {
+    let timer: NodeJS.Timeout | null = null;
+    if (showPairModal && isMobile && pairTarget === 'mobile' && mobilePairMode === 'camera') {
+      // Delay slightly to ensure React has mounted the #qr-reader element in the DOM
+      timer = setTimeout(() => {
+        startCameraScanner();
+      }, 200);
+    } else {
+      if (scannerRef.current) {
+        try {
+          if (scannerRef.current.isScanning) {
+            scannerRef.current.stop().catch(() => {});
+          }
+        } catch {}
+      }
+    }
+    return () => {
+      if (timer) clearTimeout(timer);
+    };
+  }, [showPairModal, isMobile, pairTarget, mobilePairMode]);
+
+  // Clean camera scanner on unmount
   useEffect(() => {
     return () => {
       if (scannerRef.current) {
-        scannerRef.current.stop().catch(() => {});
+        try {
+          if (scannerRef.current.isScanning) {
+            scannerRef.current.stop().catch(() => {});
+          }
+          scannerRef.current.clear();
+        } catch {}
       }
     };
   }, []);
 
+  const handleClosePairModal = async () => {
+    if (scannerRef.current) {
+      try {
+        if (scannerRef.current.isScanning) {
+          await scannerRef.current.stop();
+        }
+        scannerRef.current.clear();
+      } catch {}
+      scannerRef.current = null;
+    }
+    handleStopSyncServer();
+    setShowPairModal(false);
+    setScannerError(null);
+    setIsScannerStarting(false);
+  };
+
   const startCameraScanner = async () => {
     setScannerError(null);
+    setIsScannerStarting(true);
     try {
-      // Explicitly request media devices permission from Android WebView / browser
+      // Step 1: Ensure DOM element is present
+      const container = document.getElementById('qr-reader');
+      if (!container) {
+        console.warn('QR reader element not yet ready in DOM');
+        setIsScannerStarting(false);
+        return;
+      }
+
+      // Step 2: Clean up previous scanner instance if any
+      if (scannerRef.current) {
+        try {
+          if (scannerRef.current.isScanning) {
+            await scannerRef.current.stop();
+          }
+          scannerRef.current.clear();
+        } catch (cleanErr) {
+          console.warn('Error clearing previous scanner:', cleanErr);
+        }
+        scannerRef.current = null;
+      }
+
+      // Step 3: Trigger mediaDevices getUserMedia to ensure permission prompt appears in WebView
       if (typeof navigator !== 'undefined' && navigator.mediaDevices?.getUserMedia) {
         try {
-          const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+          const stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: 'environment' } },
+          });
           stream.getTracks().forEach((track) => track.stop());
-        } catch (mediaErr) {
+        } catch (mediaErr: any) {
           console.warn('getUserMedia permission check:', mediaErr);
+          if (mediaErr?.name === 'NotAllowedError' || mediaErr?.name === 'PermissionDeniedError') {
+            setScannerError('Izin kamera ditolak. Harap berikan izin kamera di Pengaturan Aplikasi Android.');
+            setIsScannerStarting(false);
+            return;
+          }
         }
       }
 
-      if (scannerRef.current) {
-        try {
-          await scannerRef.current.stop();
-        } catch {}
-      }
-
+      // Step 4: Initialize Html5Qrcode
       const html5QrCode = new Html5Qrcode('qr-reader');
       scannerRef.current = html5QrCode;
-      await html5QrCode.start(
-        { facingMode: 'environment' },
-        { fps: 10, qrbox: { width: 220, height: 220 } },
-        async (decodedText) => {
-          try {
-            const data = JSON.parse(decodedText);
-            if (data.protocol === 'opterm-p2p-v1' && data.ip && data.otp) {
-              await html5QrCode.stop();
-              handleMobilePairWithHost(data.ip, data.port, data.otp);
-            }
-          } catch {
-            setScannerError('Invalid OpTerm QR code scanned.');
+
+      const qrSuccessCallback = async (decodedText: string) => {
+        try {
+          const data = JSON.parse(decodedText);
+          if (data.protocol === 'opterm-p2p-v1' && data.ip && data.otp) {
+            try {
+              if (html5QrCode.isScanning) {
+                await html5QrCode.stop();
+              }
+            } catch {}
+            handleMobilePairWithHost(data.ip, data.port, data.otp);
           }
-        },
-        () => {}
+        } catch {
+          setScannerError('QR Code tidak valid atau bukan dari OpTerm.');
+        }
+      };
+
+      try {
+        await html5QrCode.start(
+          { facingMode: { ideal: 'environment' } },
+          { fps: 15, qrbox: { width: 220, height: 220 } },
+          qrSuccessCallback,
+          () => {}
+        );
+      } catch (backCamErr) {
+        console.warn('Failed with environment camera, falling back to any camera:', backCamErr);
+        await html5QrCode.start(
+          { facingMode: 'user' },
+          { fps: 15, qrbox: { width: 220, height: 220 } },
+          qrSuccessCallback,
+          () => {}
+        );
+      }
+    } catch (err: any) {
+      console.error('Html5Qrcode error:', err);
+      setScannerError(
+        err?.message && !err.message.includes('id=qr-reader')
+          ? `Gagal membuka kamera: ${err.message}`
+          : 'Izin kamera diperlukan untuk memindai QR code.'
       );
-    } catch {
-      setScannerError('Camera permission is required to scan QR code.');
+    } finally {
+      setIsScannerStarting(false);
     }
   };
 
@@ -365,10 +464,10 @@ export const DeviceSyncManager: React.FC = () => {
               type="button"
               onClick={() => {
                 if (isMobile) {
-                  // Mobile goes straight to Camera Scanner
+                  // Mobile opens scanner modal; useEffect handles mounting and activating camera
                   setPairTarget('mobile');
+                  setMobilePairMode('camera');
                   setShowPairModal(true);
-                  startCameraScanner();
                 } else {
                   setShowAddMenu((prev) => !prev);
                 }
@@ -556,13 +655,7 @@ export const DeviceSyncManager: React.FC = () => {
               </div>
               <button
                 type="button"
-                onClick={() => {
-                  if (scannerRef.current) {
-                    scannerRef.current.stop().catch(() => {});
-                  }
-                  handleStopSyncServer();
-                  setShowPairModal(false);
-                }}
+                onClick={handleClosePairModal}
                 className="p-1 text-slate-400 hover:text-white rounded-lg transition-colors cursor-pointer"
               >
                 <X size={16} />
@@ -581,29 +674,124 @@ export const DeviceSyncManager: React.FC = () => {
               </div>
             )}
 
-            {/* CASE 1: Mobile Camera Scanner */}
+            {/* CASE 1: Mobile Camera Scanner or Manual Entry */}
             {isMobile && (
               <div className="space-y-4 text-center">
-                <div className="w-64 h-64 mx-auto bg-black rounded-2xl overflow-hidden border border-slate-700 relative">
-                  <div id="qr-reader" className="w-full h-full" />
+                {/* Switch between Scanner and Manual Pairing */}
+                <div className="flex items-center justify-center space-x-2 bg-slate-950 p-1 rounded-xl border border-slate-800 max-w-xs mx-auto">
+                  <button
+                    type="button"
+                    onClick={() => setMobilePairMode('camera')}
+                    className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-semibold flex items-center justify-center space-x-1.5 transition-all cursor-pointer ${
+                      mobilePairMode === 'camera'
+                        ? 'bg-emerald-500 text-slate-950 shadow'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    <Camera size={13} />
+                    <span>Scan QR</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (scannerRef.current) {
+                        try {
+                          if (scannerRef.current.isScanning) scannerRef.current.stop().catch(() => {});
+                        } catch {}
+                      }
+                      setMobilePairMode('manual');
+                    }}
+                    className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-semibold flex items-center justify-center space-x-1.5 transition-all cursor-pointer ${
+                      mobilePairMode === 'manual'
+                        ? 'bg-emerald-500 text-slate-950 shadow'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    <Key size={13} />
+                    <span>Input IP/OTP</span>
+                  </button>
                 </div>
 
-                {scannerError && (
-                  <div className="p-3 bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs rounded-xl space-y-2">
-                    <p>{scannerError}</p>
+                {mobilePairMode === 'camera' ? (
+                  <div className="space-y-3">
+                    <div className="w-64 h-64 mx-auto bg-black rounded-2xl overflow-hidden border border-slate-700 relative flex items-center justify-center shadow-inner">
+                      <div id="qr-reader" className="w-full h-full" />
+                      {isScannerStarting && (
+                        <div className="absolute inset-0 bg-slate-950/80 backdrop-blur-xs flex flex-col items-center justify-center space-y-2 text-emerald-400 z-10">
+                          <RefreshCw size={24} className="animate-spin" />
+                          <span className="text-xs font-mono">Mengaktifkan kamera...</span>
+                        </div>
+                      )}
+                    </div>
+
+                    {scannerError && (
+                      <div className="p-3 bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs rounded-xl space-y-2">
+                        <p>{scannerError}</p>
+                        <div className="flex items-center justify-center space-x-2">
+                          <button
+                            type="button"
+                            onClick={startCameraScanner}
+                            className="px-3.5 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold rounded-lg text-xs transition-all cursor-pointer shadow-md active:scale-95 inline-flex items-center space-x-1.5"
+                          >
+                            <RefreshCw size={12} />
+                            <span>Coba Buka Kamera Lagi</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setMobilePairMode('manual')}
+                            className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold rounded-lg text-xs transition-all cursor-pointer"
+                          >
+                            <span>Input Manual</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    <p className="text-xs text-slate-400">
+                      Arahkan kamera ke QR code yang tampil di layar desktop OpTerm.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-3 text-left max-w-sm mx-auto p-4 bg-slate-950/80 border border-slate-800 rounded-2xl">
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-semibold text-slate-300">Desktop Host (IP:Port)</label>
+                      <input
+                        type="text"
+                        placeholder="Contoh: 192.168.1.100:44321"
+                        value={mobileManualHost}
+                        onChange={(e) => setMobileManualHost(e.target.value)}
+                        className="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs text-emerald-400 font-mono placeholder:text-slate-600 focus:outline-none focus:border-emerald-500"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-semibold text-slate-300">Pairing OTP (6 Digit)</label>
+                      <input
+                        type="text"
+                        maxLength={6}
+                        placeholder="123456"
+                        value={mobileManualOtp}
+                        onChange={(e) => setMobileManualOtp(e.target.value.replace(/\D/g, ''))}
+                        className="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs text-emerald-400 font-mono tracking-widest text-center text-base placeholder:text-slate-600 focus:outline-none focus:border-emerald-500"
+                      />
+                    </div>
                     <button
                       type="button"
-                      onClick={startCameraScanner}
-                      className="px-4 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold rounded-lg text-xs transition-all cursor-pointer shadow-md active:scale-95 inline-flex items-center space-x-1.5"
+                      disabled={isManualPairing || !mobileManualHost.trim() || mobileManualOtp.length !== 6}
+                      onClick={async () => {
+                        setIsManualPairing(true);
+                        const parts = mobileManualHost.trim().split(':');
+                        const ip = parts[0];
+                        const port = parts[1] ? parseInt(parts[1], 10) : 44321;
+                        await handleMobilePairWithHost(ip, port, mobileManualOtp.trim());
+                        setIsManualPairing(false);
+                      }}
+                      className="w-full py-2 bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-bold rounded-xl text-xs transition-all shadow-md active:scale-95 flex items-center justify-center space-x-1.5 cursor-pointer mt-2"
                     >
-                      <span>Izinkan Akses Kamera / Request Permission</span>
+                      {isManualPairing ? <RefreshCw size={13} className="animate-spin" /> : <ShieldCheck size={13} />}
+                      <span>Sambungkan & Sinkronisasi</span>
                     </button>
                   </div>
                 )}
-
-                <p className="text-xs text-slate-400">
-                  Point camera at the QR code displayed on your OpTerm desktop screen.
-                </p>
               </div>
             )}
 
