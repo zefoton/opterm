@@ -6,11 +6,18 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\TeamController;
 use App\Http\Controllers\ServerController;
 use App\Http\Controllers\AdminReleaseController;
+use App\Http\Controllers\DocsController;
+use App\Http\Controllers\ContactController;
+use App\Http\Controllers\AdminPreferenceController;
 use Illuminate\Support\Facades\Route;
 
 // Public Pages
 Route::get('/', [HomeController::class, 'index'])->name('home');
 Route::get('/downloads', [HomeController::class, 'downloads'])->name('downloads');
+Route::get('/docs', [DocsController::class, 'index'])->name('docs.index');
+Route::get('/docs/{slug}', [DocsController::class, 'show'])->name('docs.show');
+Route::get('/contact', [ContactController::class, 'show'])->name('contact');
+Route::post('/contact', [ContactController::class, 'submit'])->name('contact.submit');
 Route::get('/tos', [HomeController::class, 'tos'])->name('tos');
 Route::get('/privacy', [HomeController::class, 'privacy'])->name('privacy');
 
@@ -46,9 +53,11 @@ Route::middleware('auth')->group(function () {
     Route::delete('/servers/{id}', [ServerController::class, 'destroy'])->name('servers.destroy');
     Route::post('/servers/{id}/transfer', [ServerController::class, 'transfer'])->name('servers.transfer');
 
-    // Admin & Multi-Platform Release Manager
+    // Admin & Multi-Platform Release Manager & Preferences
     Route::get('/admin/releases', [AdminReleaseController::class, 'index'])->name('admin.releases');
     Route::post('/admin/releases/{id}', [AdminReleaseController::class, 'update'])->name('admin.releases.update');
     Route::post('/admin/releases/{id}/toggle', [AdminReleaseController::class, 'toggleStatus'])->name('admin.releases.toggle');
     Route::post('/admin/settings', [AdminReleaseController::class, 'updateSettings'])->name('admin.settings.update');
+    Route::get('/admin/preferences', [AdminPreferenceController::class, 'index'])->name('admin.preferences');
+    Route::post('/admin/preferences', [AdminPreferenceController::class, 'update'])->name('admin.preferences.update');
 });

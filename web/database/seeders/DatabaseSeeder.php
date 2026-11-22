@@ -180,6 +180,12 @@ class DatabaseSeeder extends Seeder
         }
 
         // 6. Dynamic System Settings (Remote App Configuration Control)
+        SystemSetting::set('site_name', 'OpTerm Enterprise');
+        SystemSetting::set('site_tagline', 'The Modern SSH Client & Enterprise Infrastructure Workspace');
+        SystemSetting::set('contact_email', 'support@bezn.me');
+        SystemSetting::set('contact_phone', '+62 812-3456-7890');
+        SystemSetting::set('complaint_url', 'https://forms.beznproject.com/complaint');
+        SystemSetting::set('office_address', 'Bezn Technologies Research Lab, Surabaya & Gresik, Jawa Timur, Indonesia');
         SystemSetting::set('app_version', '1.0.1');
         SystemSetting::set('release_date', 'November 2026');
         SystemSetting::set('terms_of_service', "OpTerm Enterprise Terms of Service (v1.0.1)\n\n1. Kepatuhan & Lisensi: OpTerm dilisensikan oleh Bezn Technologies untuk keperluan manajemen infrastruktur server institusi dan personal.\n2. Keamanan Kredensial: Seluruh kredensial diamankan dengan enkripsi ganda (Zero-Knowledge End-to-End). Kunci enkripsi privat tidak pernah disimpan tanpa enkripsi di server cloud.\n3. Akses Tim & RBAC: Pengelola tim bertanggung jawab penuh atas hak akses server yang didelegasikan kepada anggota tim.\n4. Kepatuhan Medis & Regulasi: OpTerm mematuhi standar UU Perlindungan Data Pribadi (UU PDP No. 27/2022) dan ISO 27001.");
