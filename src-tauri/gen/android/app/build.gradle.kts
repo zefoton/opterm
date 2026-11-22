@@ -22,8 +22,8 @@ android {
         applicationId = "com.bezn.opterm.mobile"
         minSdk = 24
         targetSdk = 37
-        versionCode = 133
-        versionName = "1.3.3"
+        versionCode = 134
+        versionName = "1.3.4"
         buildConfigField("String", "PUBLISHER", "\"Bezn Technologies\"")
     }
     signingConfigs {

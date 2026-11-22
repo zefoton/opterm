@@ -153,6 +153,22 @@ export const DeviceSyncManager: React.FC = () => {
   const startCameraScanner = async () => {
     setScannerError(null);
     try {
+      // Explicitly request media devices permission from Android WebView / browser
+      if (typeof navigator !== 'undefined' && navigator.mediaDevices?.getUserMedia) {
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+          stream.getTracks().forEach((track) => track.stop());
+        } catch (mediaErr) {
+          console.warn('getUserMedia permission check:', mediaErr);
+        }
+      }
+
+      if (scannerRef.current) {
+        try {
+          await scannerRef.current.stop();
+        } catch {}
+      }
+
       const html5QrCode = new Html5Qrcode('qr-reader');
       scannerRef.current = html5QrCode;
       await html5QrCode.start(
@@ -172,7 +188,7 @@ export const DeviceSyncManager: React.FC = () => {
         () => {}
       );
     } catch {
-      setScannerError('Camera permission denied or camera not available.');
+      setScannerError('Camera permission is required to scan QR code.');
     }
   };
 
@@ -573,8 +589,15 @@ export const DeviceSyncManager: React.FC = () => {
                 </div>
 
                 {scannerError && (
-                  <div className="p-2.5 bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs rounded-xl">
-                    {scannerError}
+                  <div className="p-3 bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs rounded-xl space-y-2">
+                    <p>{scannerError}</p>
+                    <button
+                      type="button"
+                      onClick={startCameraScanner}
+                      className="px-4 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold rounded-lg text-xs transition-all cursor-pointer shadow-md active:scale-95 inline-flex items-center space-x-1.5"
+                    >
+                      <span>Izinkan Akses Kamera / Request Permission</span>
+                    </button>
                   </div>
                 )}
 

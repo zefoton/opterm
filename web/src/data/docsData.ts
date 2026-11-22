@@ -75,7 +75,7 @@ export const DOC_PAGES: DocPage[] = [
       {
         heading: 'Android (ARM64)',
         bullets: [
-          'Download OpTerm_1.3.3_arm64.apk (Package ID: com.bezn.opterm.mobile).',
+          'Download OpTerm_1.3.4_arm64.apk (Package ID: com.bezn.opterm.mobile).',
           'Open the APK file on your Android device and allow installation from your browser or file manager if prompted.',
           'Future signed updates can be installed directly in-place without uninstalling or losing vault data.'
         ],
@@ -410,7 +410,7 @@ export const DOC_PAGES: DocPage[] = [
             ['Windows (x64)', 'v1.4.3', 'OpTerm_1.4.3_x64-setup.exe', 'Verified SHA-256 (cc966aa0...)'],
             ['Linux (Debian/Ubuntu)', 'v1.4.3', 'OpTerm_1.4.3_amd64.deb', 'Verified SHA-256 (ebccbd83...)'],
             ['Linux (Universal)', 'v1.4.3', 'OpTerm_1.4.3_amd64.AppImage', 'Verified SHA-256 (3b99472d...)'],
-            ['Android (ARM64)', 'v1.3.3', 'OpTerm_1.3.3_arm64.apk', 'Verified SHA-256 (453fc372...)'],
+            ['Android (ARM64)', 'v1.3.4', 'OpTerm_1.3.4_arm64.apk', 'Verified SHA-256 (a47828c3...)'],
           ],
         },
       },

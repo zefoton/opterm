@@ -46,10 +46,10 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
     {
       icon: Smartphone,
       name: 'Android',
-      arch: 'ARM64-v8a (v1.3.3)',
+      arch: 'ARM64-v8a (v1.3.4)',
       badge: 'Signed APK',
       detail: 'Pure Rust russh engine, adaptive keyboard & zero force-close',
-      downloadFile: 'OpTerm_1.3.3_arm64.apk',
+      downloadFile: 'OpTerm_1.3.4_arm64.apk',
     },
   ];
 
@@ -87,7 +87,7 @@ export const HomePage: React.FC<HomePageProps> = ({ navigate }) => {
         <div className="relative z-10 max-w-4xl mx-auto text-center space-y-7 animate-fade-up pointer-events-auto">
           <div className="inline-flex items-center space-x-2 px-3.5 py-1 rounded-full text-xs font-mono font-medium bg-emerald-500/10 border border-emerald-500/25 text-emerald-400 backdrop-blur-sm">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-            <span>v1.4.3 (WINDOWS & LINUX) • v1.3.3 (ANDROID) • OPTERM BY BEZN</span>
+            <span>v1.4.3 (WINDOWS & LINUX) • v1.3.4 (ANDROID) • OPTERM BY BEZN</span>
           </div>
 
           <h1 className="text-4xl sm:text-6xl lg:text-7xl font-extrabold text-white tracking-tight leading-[1.08] select-none">
