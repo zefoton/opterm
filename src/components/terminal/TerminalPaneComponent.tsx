@@ -112,6 +112,7 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
     saveHost,
     saveKnownHost,
     openDrawer,
+    contextualDrawer,
   } = useAppStore();
   const { updatePaneBuffer } = useAiStore();
 
@@ -593,10 +594,11 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
     paneId,
   ]);
 
-  // Instant fit & resize on tab activation
+  // Instant fit & resize on tab activation or drawer toggle
   useEffect(() => {
-    const timer = setTimeout(() => {
+    const doRefit = () => {
       try {
+        if (!containerRef.current || containerRef.current.clientWidth === 0) return;
         fitAddonRef.current?.fit();
         if (termRef.current) {
           termRef.current.refresh(0, termRef.current.rows - 1);
@@ -609,9 +611,17 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
       } catch {
         // ignore
       }
-    }, 30);
-    return () => clearTimeout(timer);
-  }, [activeTabId, paneId]);
+    };
+
+    // Immediate attempt + delayed settle attempt
+    doRefit();
+    const timer = setTimeout(doRefit, 60);
+    const settleTimer = setTimeout(doRefit, 180);
+    return () => {
+      clearTimeout(timer);
+      clearTimeout(settleTimer);
+    };
+  }, [activeTabId, paneId, contextualDrawer.isOpen]);
 
   const handleReconnect = async (e?: React.MouseEvent) => {
     if (e) e.stopPropagation();

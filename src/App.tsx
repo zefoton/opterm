@@ -326,7 +326,7 @@ export const App: React.FC = () => {
         </main>
 
         {/* Mutually Exclusive Right Panel (Server Config OR AI Assistant) */}
-        <ContextualDrawer />
+        {contextualDrawer.isOpen && <ContextualDrawer />}
       </div>
 
       {/* Responsive Micro-Status Footer Bar & Mobile Bottom Navigation */}
