@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   Home,
   Terminal,
@@ -7,8 +7,6 @@ import {
   ChevronLeft,
   ChevronRight,
   CornerDownLeft,
-  ArrowRightLeft,
-  X,
 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { useIsMobile } from '../../hooks/useIsMobile';
@@ -21,20 +19,7 @@ export const BottomBar: React.FC = () => {
     setCurrentView,
     activePaneId,
     tabs,
-    forwards,
-    toggleForward,
   } = useAppStore();
-
-  const [showTunnelPopover, setShowTunnelPopover] = useState(false);
-  const activeTunnels = forwards.filter((f) => f.active);
-
-  const formatBytes = (bytes: number) => {
-    if (bytes === 0) return '0 B';
-    const k = 1024;
-    const sizes = ['B', 'KB', 'MB', 'GB'];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
-  };
 
   const sendKey = (keySequence: string) => {
     if (activePaneId) {
@@ -43,6 +28,10 @@ export const BottomBar: React.FC = () => {
   };
 
   const hasActiveTerminals = tabs.length > 0;
+
+  if (!isMobile) {
+    return null;
+  }
 
   return (
     <div className="shrink-0 flex flex-col z-30 select-none">
@@ -224,85 +213,6 @@ export const BottomBar: React.FC = () => {
           </button>
         </nav>
       )}
-
-      {/* Desktop Micro-Status Bar with Port Forwarding Live Status */}
-      <div className="hidden md:flex items-center justify-between px-3 py-1 bg-slate-950 border-t border-slate-800/80 text-[11px] font-mono text-slate-400">
-        <div className="flex items-center space-x-3">
-          <span className="flex items-center space-x-1 text-slate-500">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-            <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400">OpTerm Hardware Vault</span>
-          </span>
-
-          {activeTunnels.length > 0 && (
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setShowTunnelPopover(!showTunnelPopover)}
-                className="flex items-center space-x-1.5 px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/20 transition-colors cursor-pointer"
-              >
-                <ArrowRightLeft className="w-3 h-3 text-emerald-400 animate-pulse" />
-                <span>{activeTunnels.length} Active {activeTunnels.length === 1 ? 'Tunnel' : 'Tunnels'}</span>
-                <span className="text-[10px] text-slate-400">
-                  (↑ {formatBytes(activeTunnels.reduce((acc, t) => acc + (t.bytesSent ?? Math.round(t.bytesTransferred * 0.4)), 0))} / ↓ {formatBytes(activeTunnels.reduce((acc, t) => acc + (t.bytesReceived ?? Math.round(t.bytesTransferred * 0.6)), 0))})
-                </span>
-              </button>
-
-              {/* Tunnel Popover */}
-              {showTunnelPopover && (
-                <div className="absolute bottom-6 left-0 w-80 bg-slate-900 border border-slate-800 rounded-xl shadow-2xl p-3 z-50 space-y-2">
-                  <div className="flex items-center justify-between pb-1.5 border-b border-slate-800">
-                    <span className="text-xs font-semibold text-white">Active SSH Tunnels</span>
-                    <button
-                      type="button"
-                      onClick={() => setShowTunnelPopover(false)}
-                      className="text-slate-400 hover:text-white"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                  <div className="space-y-1.5 max-h-48 overflow-y-auto">
-                    {activeTunnels.map((t) => (
-                      <div key={t.id} className="flex items-center justify-between p-1.5 rounded bg-slate-950/60 border border-slate-800/80 text-[11px]">
-                        <div>
-                          <div className="text-slate-200 font-medium">{t.name}</div>
-                          <div className="text-[10px] text-slate-400">
-                            127.0.0.1:{t.localPort} ➔ {t.remotePort}
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => toggleForward(t.id, false)}
-                          className="px-2 py-0.5 rounded bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 text-[10px] cursor-pointer"
-                        >
-                          Stop
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                  <div className="pt-1 border-t border-slate-800 text-right">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowTunnelPopover(false);
-                        setCurrentView('forwards');
-                      }}
-                      className="text-[10px] text-emerald-400 hover:underline cursor-pointer"
-                    >
-                      Manage All Rules →
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-
-        <div className="flex items-center space-x-3 text-slate-500 text-[10px]">
-          <span>Ctrl+, for Settings</span>
-          <span>•</span>
-          <span>Ctrl+K for Commands</span>
-        </div>
-      </div>
     </div>
   );
 };

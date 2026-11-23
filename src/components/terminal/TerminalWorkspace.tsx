@@ -5,6 +5,7 @@ import { Terminal, Plus } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { TerminalPaneNode } from '../../types';
 import { TerminalPaneComponent } from './TerminalPaneComponent';
+import { SettingsView } from '../settings/SettingsView';
 import { ServerSelectDropdown } from '../common/ServerSelectDropdown';
 import logoImg from '../../assets/logo.png';
 
@@ -117,10 +118,23 @@ export const TerminalWorkspace: React.FC = () => {
           return (
             <div
               key={tab.id}
-              className={`absolute inset-1 z-10 ${isActive ? 'block pointer-events-auto' : 'hidden pointer-events-none'}`}
+              className={`absolute inset-0 z-10 ${isActive ? 'block pointer-events-auto' : 'hidden pointer-events-none'}`}
               style={{ display: isActive ? 'block' : 'none' }}
             >
-              <SplitNodeRenderer node={tab.rootNode} />
+              {tab.isSettings ? (
+                <div className="h-full w-full overflow-hidden bg-slate-950">
+                  <SettingsView onBack={() => {
+                    const nonSettingsTabs = tabs.filter((t) => !t.isSettings && t.id !== tab.id);
+                    if (nonSettingsTabs.length > 0) {
+                      useAppStore.getState().setActiveTabId(nonSettingsTabs[nonSettingsTabs.length - 1].id);
+                    } else {
+                      useAppStore.getState().closeTerminalTab(tab.id);
+                    }
+                  }} />
+                </div>
+              ) : (
+                <SplitNodeRenderer node={tab.rootNode} />
+              )}
             </div>
           );
         })}

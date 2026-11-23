@@ -29,7 +29,7 @@ export const TitleBar: React.FC = () => {
     openDrawer,
     closeDrawer,
     setDrawerTab,
-    setSettingsModalOpen,
+    openSettingsTab,
     setCommandPaletteOpen,
     tabs,
     hosts,
@@ -252,7 +252,7 @@ export const TitleBar: React.FC = () => {
                 type="button"
                 onClick={() => {
                   setLogoMenuOpen(false);
-                  setSettingsModalOpen(true);
+                  openSettingsTab();
                 }}
                 className="w-full flex items-center justify-between px-3 py-1.5 text-slate-200 hover:bg-slate-800 transition-colors cursor-pointer"
               >
@@ -329,9 +329,13 @@ export const TitleBar: React.FC = () => {
                     ? 'shadow-sm'
                     : 'hover:bg-slate-900/70 hover:text-white'
                 }`}
-                title={`${tab.title} — Click to switch to terminal session`}
+                title={tab.isSettings ? 'Preferences & Settings' : `${tab.title} — Click to switch to terminal session`}
               >
-                <OsDistroIcon distro={distro} size={15} showOnlineDot={true} />
+                {tab.isSettings ? (
+                  <Settings className="w-3.5 h-3.5 text-emerald-400" />
+                ) : (
+                  <OsDistroIcon distro={distro} size={15} showOnlineDot={true} />
+                )}
                 <span className="truncate max-w-[150px] tracking-tight">{tab.title}</span>
                 <button
                   type="button"
@@ -340,7 +344,7 @@ export const TitleBar: React.FC = () => {
                     closeTerminalTab(tab.id);
                   }}
                   className="w-4 h-4 flex items-center justify-center rounded opacity-60 group-hover:opacity-100 hover:bg-slate-800 hover:text-rose-400 transition-all ml-0.5 cursor-pointer"
-                  title="Close Terminal Tab (Ctrl+W)"
+                  title="Close Tab (Ctrl+W)"
                 >
                   <X className="w-3 h-3" />
                 </button>
@@ -475,7 +479,7 @@ export const TitleBar: React.FC = () => {
         {/* 3. Preferences / Settings Gear Icon */}
         <button
           type="button"
-          onClick={() => setSettingsModalOpen(true)}
+          onClick={() => openSettingsTab()}
           className="relative p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/80 transition-colors cursor-pointer"
           title={
             updateInfo?.hasUpdate

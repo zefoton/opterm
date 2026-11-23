@@ -2,7 +2,6 @@ import React, { useEffect } from 'react';
 import { TitleBar } from './components/layout/TitleBar';
 import { Sidebar } from './components/layout/Sidebar';
 import { ContextualDrawer } from './components/layout/ContextualDrawer';
-import { SettingsModal } from './components/layout/SettingsModal';
 import { SettingsView } from './components/settings/SettingsView';
 import { CommandPalette } from './components/layout/CommandPalette';
 import { TerminalWorkspace } from './components/terminal/TerminalWorkspace';
@@ -28,7 +27,6 @@ export const App: React.FC = () => {
     loadInitialData,
     loading,
     setCommandPaletteOpen,
-    setSettingsModalOpen,
     openDrawer,
     contextualDrawer,
     splitPane,
@@ -106,10 +104,10 @@ export const App: React.FC = () => {
         }
       }
 
-      // Ctrl+, : Dedicated Settings View
+      // Ctrl+, : Dedicated Settings Tab (VS Code style)
       if (e.ctrlKey && e.key === ',') {
         e.preventDefault();
-        useAppStore.getState().setCurrentView('settings');
+        useAppStore.getState().openSettingsTab();
       }
 
       // Ctrl+L: Launch Local Shell
@@ -172,7 +170,6 @@ export const App: React.FC = () => {
     };
   }, [
     setCommandPaletteOpen,
-    setSettingsModalOpen,
     openDrawer,
     contextualDrawer.isOpen,
     splitPane,
@@ -337,7 +334,6 @@ export const App: React.FC = () => {
 
       {/* Global Overlays */}
       <CommandPalette />
-      <SettingsModal />
       {!isOnboarded && !loading && <OnboardingWizard />}
     </div>
   );

@@ -133,6 +133,7 @@ export interface TerminalTab {
   rootNode: TerminalPaneNode;
   activePaneId: string;
   workspaceId?: string;
+  isSettings?: boolean;
 }
 
 export interface SavedWorkspace {

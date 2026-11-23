@@ -101,6 +101,7 @@ interface AppState {
   setBroadcastInput: (enabled: boolean) => void;
   openLocalTerminal: () => void;
   openTerminalTab: (host: HostConfig) => void;
+  openSettingsTab: () => void;
   closeTerminalTab: (tabId: string) => void;
   setActiveTabId: (tabId: string) => void;
   setActivePaneId: (paneId: string) => void;
@@ -505,6 +506,31 @@ export const useAppStore = create<AppState>((set, get) => ({
       updatedAt: new Date().toISOString(),
     };
     get().openTerminalTab(localHost);
+  },
+
+  openSettingsTab: () => {
+    const existing = get().tabs.find((t) => t.isSettings || t.id === 'tab-settings');
+    if (existing) {
+      set({ activeTabId: existing.id, currentView: 'terminals' });
+      return;
+    }
+    const settingsTab: TerminalTab = {
+      id: 'tab-settings',
+      title: 'Settings',
+      activePaneId: 'pane-settings',
+      isSettings: true,
+      rootNode: {
+        id: 'node-settings',
+        type: 'leaf',
+        paneId: 'pane-settings',
+        hostName: 'Settings',
+      },
+    };
+    set((state) => ({
+      tabs: [...state.tabs, settingsTab],
+      activeTabId: 'tab-settings',
+      currentView: 'terminals',
+    }));
   },
 
   openTerminalTab: (host) => {
