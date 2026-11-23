@@ -10,7 +10,6 @@ import { KeyManager } from './components/vault/KeyManager';
 import { PortForwardManager } from './components/vault/PortForwardManager';
 import { SnippetManager } from './components/vault/SnippetManager';
 import { KnownHostManager } from './components/vault/KnownHostManager';
-import { TeamManager } from './components/team/TeamManager';
 import { SftpManager } from './components/sftp/SftpManager';
 import { WorkspaceManager } from './components/vault/WorkspaceManager';
 import { NetworkToolsView } from './components/net_tools/NetworkToolsView';
@@ -292,15 +291,6 @@ export const App: React.FC = () => {
                       <KnownHostManager />
                     </MobileSubViewWrapper>
                   )}
-                  {mobileActiveView === 'devices' && (
-                    <MobileSubViewWrapper
-                      title="Enterprise Teams"
-                      subtitle="Multi-tenant server inventories"
-                      onBack={() => setMobileActiveView(null)}
-                    >
-                      <TeamManager />
-                    </MobileSubViewWrapper>
-                  )}
                 </>
               ) : (
                 /* Desktop Normal Views */
@@ -313,7 +303,6 @@ export const App: React.FC = () => {
                   {currentView === 'snippets' && <SnippetManager />}
                   {currentView === 'net_tools' && <NetworkToolsView />}
                   {currentView === 'known_hosts' && <KnownHostManager />}
-                  {(currentView === 'teams' || currentView === 'devices') && <TeamManager />}
                 </>
               )}
             </>

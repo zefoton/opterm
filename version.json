@@ -1,5 +1,5 @@
 {
-  "desktop": "1.0.1",
-  "mobile": "1.0.1",
-  "linux": "1.0.1"
+  "desktop": "1.0.1-no-sync",
+  "mobile": "1.0.1-no-sync",
+  "linux": "1.0.1-no-sync"
 }

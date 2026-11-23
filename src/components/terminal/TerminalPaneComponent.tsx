@@ -37,6 +37,7 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const fitAddonRef = useRef<FitAddon | null>(null);
+  const lastPasteTimeRef = useRef<number>(0);
 
   const {
     activePaneId,
@@ -133,7 +134,7 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
     const term = new Terminal({
       fontFamily: `"${settings.fontFamily}", "Cascadia Mono", "Cascadia Code", "Consolas", "Courier New", monospace`,
       fontSize: settings.fontSize || 14,
-      lineHeight: 1.0,
+      lineHeight: 1.15,
       letterSpacing: 0,
       cursorStyle: settings.cursorStyle || 'block',
       cursorBlink: settings.cursorBlink ?? true,
@@ -185,7 +186,9 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
 
         // Ctrl + Shift + C: Copy selected text to system clipboard
         if (e.shiftKey && (e.key === 'C' || e.key === 'c' || e.code === 'KeyC')) {
-          if (e.type === 'keydown') {
+          e.preventDefault();
+          e.stopPropagation();
+          if (e.type === 'keydown' && !e.repeat) {
             const selection = term.getSelection();
             if (selection) {
               navigator.clipboard.writeText(selection).catch(() => {});
@@ -193,17 +196,23 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
           }
           return false;
         }
-        // Ctrl + Shift + V: Paste from system clipboard directly to active terminal
+        // Ctrl + Shift + V: Paste from system clipboard directly to active terminal (debounced to prevent duplicate paste)
         if (e.shiftKey && (e.key === 'V' || e.key === 'v' || e.code === 'KeyV')) {
-          if (e.type === 'keydown') {
-            navigator.clipboard
-              .readText()
-              .then((text) => {
-                if (text) {
-                  term.paste(text);
-                }
-              })
-              .catch(() => {});
+          e.preventDefault();
+          e.stopPropagation();
+          if (e.type === 'keydown' && !e.repeat) {
+            const now = Date.now();
+            if (now - lastPasteTimeRef.current > 150) {
+              lastPasteTimeRef.current = now;
+              navigator.clipboard
+                .readText()
+                .then((text) => {
+                  if (text && termRef.current) {
+                    termRef.current.paste(text);
+                  }
+                })
+                .catch(() => {});
+            }
           }
           return false;
         }
@@ -630,7 +639,7 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
       <div className="relative flex-1 w-full overflow-hidden">
         <div
           ref={containerRef}
-          className="h-full w-full overflow-hidden p-2"
+          className="h-full w-full overflow-hidden"
           style={{ backgroundColor: getTerminalTheme(settings.theme).background }}
         />
 

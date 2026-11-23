@@ -8,7 +8,6 @@ import {
   ArrowRightLeft,
   Activity,
   ShieldCheck,
-  MonitorSmartphone,
   ChevronRight,
   Settings,
   Sparkles,
@@ -100,12 +99,6 @@ export const MobileHomeView: React.FC = () => {
       title: 'Known Hosts & MITM',
       subtitle: 'Public key fingerprint protection',
       icon: ShieldCheck,
-    },
-    {
-      id: 'devices',
-      title: 'Device Sync',
-      subtitle: 'Pair with desktop & peer devices',
-      icon: MonitorSmartphone,
     },
   ];
 

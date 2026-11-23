@@ -291,6 +291,4 @@ export type AppView =
   | 'forwards'
   | 'snippets'
   | 'net_tools'
-  | 'known_hosts'
-  | 'teams'
-  | 'devices';
+  | 'known_hosts';

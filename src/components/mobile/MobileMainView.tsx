@@ -7,7 +7,6 @@ import {
   ArrowRightLeft,
   Activity,
   ShieldCheck,
-  MonitorSmartphone,
   ChevronRight,
   Settings,
   Plus,
@@ -92,12 +91,6 @@ export const MobileMainView: React.FC<MobileMainViewProps> = ({ onSelectOption }
       title: 'Known Hosts & MITM',
       subtitle: 'Public key fingerprint protection',
       icon: ShieldCheck,
-    },
-    {
-      id: 'devices',
-      title: 'Device Sync',
-      subtitle: 'Pair with desktop & peer devices',
-      icon: MonitorSmartphone,
     },
   ];
 

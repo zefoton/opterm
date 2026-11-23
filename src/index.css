@@ -31,6 +31,14 @@
     user-select: text !important;
     -webkit-user-select: text !important;
   }
+
+  /* Standardized terminal padding & viewport sizing so bottom line never clips */
+  .xterm {
+    padding: 4px 6px !important;
+    box-sizing: border-box !important;
+    height: 100% !important;
+    width: 100% !important;
+  }
 }
 
 /* Global Theme Variable Mapping so all panels, modals, cards, and borders adapt to active theme */
