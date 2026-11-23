@@ -366,6 +366,7 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
           containerRef.current.clientHeight > 0
         ) {
           fitAddon.fit();
+          term.refresh(0, term.rows - 1);
         }
       } catch {
         // Ignore fit error when hidden
@@ -377,7 +378,7 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
         resizeTimer = window.setTimeout(() => {
           resizeTimer = null;
           TauriIpcService.resizePty(paneId, cols, rows).catch(() => {});
-        }, 80);
+        }, 60);
       }
       return { cols, rows };
     };
@@ -598,6 +599,7 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
       try {
         fitAddonRef.current?.fit();
         if (termRef.current) {
+          termRef.current.refresh(0, termRef.current.rows - 1);
           TauriIpcService.resizePty(
             paneId,
             termRef.current.cols,
@@ -607,7 +609,7 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
       } catch {
         // ignore
       }
-    }, 50);
+    }, 30);
     return () => clearTimeout(timer);
   }, [activeTabId, paneId]);
 

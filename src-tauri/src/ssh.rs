@@ -81,27 +81,29 @@ impl SshManager {
         _use_tmux: bool,
         _tmux_session_name: Option<String>,
     ) -> Result<bool> {
+        let safe_cols = cols.max(20);
+        let safe_rows = rows.max(5);
+
         {
-            let panes = self.panes.lock();
-            if let Some(existing) = panes.get(&pane_id) {
-                if existing.is_connected && !existing.raw_history.is_empty() {
+            let mut panes = self.panes.lock();
+            if let Some(existing) = panes.get_mut(&pane_id) {
+                if existing.is_connected {
+                    existing.cols = safe_cols;
+                    existing.rows = safe_rows;
+                    if let Some(ref tx) = existing.remote_tx {
+                        let _ = tx.send(RemoteControlMsg::Resize(safe_cols, safe_rows));
+                    }
                     let _ = self.app_handle.emit(&format!("pty-status-{}", pane_id), "connected");
-                    let _ = self.app_handle.emit(&format!("pty-output-{}", pane_id), &existing.raw_history);
+                    // Note: In active TUI sessions, do not dump raw_history blindly to avoid corrupted buffer overlays.
                     return Ok(true);
                 }
             }
         }
 
-        // Clean up any stale session for this pane_id before opening a new one
-        let _ = self.close_session(&pane_id).await;
-
         let is_local = host_id.is_empty()
             || host_id == "host-local"
             || host_id == "local"
             || host_id.starts_with("local-");
-
-        let safe_cols = cols.max(20);
-        let safe_rows = rows.max(5);
 
         if is_local {
             return self.open_local_pty_session(pane_id, host_id, safe_cols, safe_rows).await;
@@ -548,9 +550,11 @@ async fn run_pure_rust_ssh_session(
         }
     };
 
-    // Request xterm-256color PTY
+    // Request xterm-256color PTY with exact dimensions
+    let pixel_width = (cols as u32) * 9;
+    let pixel_height = (rows as u32) * 18;
     if let Err(e) = channel
-        .request_pty(false, "xterm-256color", cols as u32, rows as u32, 0, 0, &[])
+        .request_pty(false, "xterm-256color", cols as u32, rows as u32, pixel_width, pixel_height, &[])
         .await
     {
         let _ = app_handle.emit(&status_event, format!("error:Failed to allocate remote PTY: {}", e));
@@ -602,7 +606,9 @@ async fn run_pure_rust_ssh_session(
                         }
                     }
                     Some(RemoteControlMsg::Resize(c, r)) => {
-                        let _ = channel.window_change(c as u32, r as u32, 0, 0).await;
+                        let pw = (c as u32) * 9;
+                        let ph = (r as u32) * 18;
+                        let _ = channel.window_change(c as u32, r as u32, pw, ph).await;
                     }
                     Some(RemoteControlMsg::Close) | None => {
                         let _ = channel.close().await;
