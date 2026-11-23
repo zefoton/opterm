@@ -125,16 +125,29 @@ export const App: React.FC = () => {
         }
       }
 
-      // Ctrl+Shift+D: Split Vertically (Side-by-Side columns)
-      if (e.ctrlKey && e.shiftKey && (e.key === 'D' || e.key === 'd')) {
+      // Quick Tab Switch: Ctrl + 1..9
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key >= '1' && e.key <= '9') {
+        const tabIdx = parseInt(e.key, 10) - 1;
+        const currentTabs = useAppStore.getState().tabs;
+        if (currentTabs[tabIdx]) {
+          e.preventDefault();
+          useAppStore.getState().setActiveTabId(currentTabs[tabIdx].id);
+        }
+      }
+
+      // Split Vertically: Ctrl+Shift+D or Alt+Shift+D
+      if (
+        ((e.ctrlKey && e.shiftKey) || (e.altKey && e.shiftKey)) &&
+        (e.key === 'D' || e.key === 'd')
+      ) {
         e.preventDefault();
         if (activePaneId) {
           splitPane(activePaneId, 'vertical');
         }
       }
 
-      // Alt+Shift+D: Split Horizontally (Stacked rows)
-      if (e.altKey && e.shiftKey && (e.key === 'D' || e.key === 'd')) {
+      // Split Horizontally: Alt+Shift+H
+      if (e.altKey && e.shiftKey && (e.key === 'H' || e.key === 'h')) {
         e.preventDefault();
         if (activePaneId) {
           splitPane(activePaneId, 'horizontal');
@@ -173,11 +186,8 @@ export const App: React.FC = () => {
   return (
     <div
       onContextMenu={(e) => {
-        // Prevent default browser context menu on UI chrome
-        const target = e.target as HTMLElement;
-        if (!target.closest('.xterm') && !target.closest('.select-text')) {
-          e.preventDefault();
-        }
+        // Prevent default browser context menu globally
+        e.preventDefault();
       }}
       className="h-screen w-screen flex flex-col bg-slate-950 text-slate-100 overflow-hidden font-sans select-none"
     >

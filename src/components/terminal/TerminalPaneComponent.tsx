@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { WebglAddon } from '@xterm/addon-webgl';
+import { SearchAddon } from '@xterm/addon-search';
 import '@xterm/xterm/css/xterm.css';
 import {
   Columns,
@@ -15,6 +16,13 @@ import {
   ShieldAlert,
   Edit3,
   Plug,
+  Copy,
+  ClipboardPaste,
+  CheckSquare,
+  Eraser,
+  Search,
+  ChevronUp,
+  ChevronDown,
 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { useAiStore } from '../../store/useAiStore';
@@ -37,7 +45,58 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const fitAddonRef = useRef<FitAddon | null>(null);
+  const searchAddonRef = useRef<SearchAddon | null>(null);
   const lastPasteTimeRef = useRef<number>(0);
+
+  // In-terminal search state (Ctrl + Shift + F)
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchMatchCase, setSearchMatchCase] = useState(false);
+
+  // Custom BDS Context Menu state (Right click)
+  const [contextMenuPos, setContextMenuPos] = useState<{ x: number; y: number } | null>(null);
+
+  // SSH Seamless Auto-reconnection state
+  const [autoReconnectSec, setAutoReconnectSec] = useState<number | null>(null);
+  const autoReconnectTimerRef = useRef<number | null>(null);
+
+  const cancelAutoReconnect = () => {
+    if (autoReconnectTimerRef.current !== null) {
+      clearInterval(autoReconnectTimerRef.current);
+      autoReconnectTimerRef.current = null;
+    }
+    setAutoReconnectSec(null);
+  };
+
+  const triggerAutoReconnect = () => {
+    if (autoReconnectTimerRef.current !== null) return;
+    let countdown = 5;
+    setAutoReconnectSec(countdown);
+    autoReconnectTimerRef.current = window.setInterval(() => {
+      countdown -= 1;
+      if (countdown <= 0) {
+        cancelAutoReconnect();
+        setReconnectNonce((n) => n + 1);
+      } else {
+        setAutoReconnectSec(countdown);
+      }
+    }, 1000);
+  };
+
+  // Close context menu on outside click or escape
+  useEffect(() => {
+    if (!contextMenuPos) return;
+    const handleOutsideClick = () => setContextMenuPos(null);
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setContextMenuPos(null);
+    };
+    window.addEventListener('mousedown', handleOutsideClick);
+    window.addEventListener('keydown', handleEsc);
+    return () => {
+      window.removeEventListener('mousedown', handleOutsideClick);
+      window.removeEventListener('keydown', handleEsc);
+    };
+  }, [contextMenuPos]);
 
   const {
     activePaneId,
@@ -149,17 +208,23 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
     const fitAddon = new FitAddon();
     term.loadAddon(fitAddon);
 
+    const searchAddon = new SearchAddon();
+    term.loadAddon(searchAddon);
+    searchAddonRef.current = searchAddon;
+
     term.open(containerRef.current);
 
     let webglAddon: WebglAddon | null = null;
     try {
       webglAddon = new WebglAddon();
       webglAddon.onContextLoss(() => {
+        console.warn('[Terminal] WebGL context lost. Gracefully falling back to standard 2D canvas.');
         webglAddon?.dispose();
         webglAddon = null;
       });
       term.loadAddon(webglAddon);
-    } catch {
+    } catch (e) {
+      console.warn('[Terminal] WebGL unavailable or context limit exceeded. Using 2D canvas.', e);
       webglAddon = null;
     }
 
@@ -180,6 +245,16 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
         if (e.key === '-' || e.key === '_' || e.code === 'NumpadSubtract' || e.code === 'Minus') {
           if (e.type === 'keydown') {
             handleZoomOut();
+          }
+          return false;
+        }
+
+        // Ctrl + Shift + F: Toggle In-Terminal Search HUD
+        if (e.shiftKey && (e.key === 'F' || e.key === 'f' || e.code === 'KeyF')) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (e.type === 'keydown' && !e.repeat) {
+            setSearchOpen((prev) => !prev);
           }
           return false;
         }
@@ -223,6 +298,26 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
         // Paste clipboard
         if (e.key === 'v' || e.key === 'V') {
           return true;
+        }
+      }
+
+      // Alt + Shift + D/H: Split Pane
+      if (e.altKey && e.shiftKey) {
+        if (e.key === 'D' || e.key === 'd' || e.code === 'KeyD') {
+          e.preventDefault();
+          e.stopPropagation();
+          if (e.type === 'keydown' && !e.repeat) {
+            splitPane(paneId, 'vertical');
+          }
+          return false;
+        }
+        if (e.key === 'H' || e.key === 'h' || e.code === 'KeyH') {
+          e.preventDefault();
+          e.stopPropagation();
+          if (e.type === 'keydown' && !e.repeat) {
+            splitPane(paneId, 'horizontal');
+          }
+          return false;
         }
       }
       return true;
@@ -308,13 +403,18 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
         if (status === 'connected') {
           setStatusText('connected');
           setDismissedError(false);
+          cancelAutoReconnect();
           requestAnimationFrame(() => {
             syncDimensions(true);
           });
         } else if (status === 'connecting') {
           setStatusText('connecting');
+          cancelAutoReconnect();
         } else if (status === 'disconnected') {
           setStatusText('disconnected');
+          if (!isLocalHost) {
+            triggerAutoReconnect();
+          }
         } else if (status === 'error' || status.startsWith('error:')) {
           setStatusText('disconnected');
           const detail = status.startsWith('error:')
@@ -443,6 +543,7 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
 
     return () => {
       isDisposed = true;
+      cancelAutoReconnect();
       if (rafId !== null) cancelAnimationFrame(rafId);
       if (resizeTimer !== null) window.clearTimeout(resizeTimer);
       if (telemetryRafId !== null) cancelAnimationFrame(telemetryRafId);
@@ -490,6 +591,7 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
 
   const handleReconnect = async (e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
+    cancelAutoReconnect();
     setDismissedError(false);
     setLastError(null);
     await TauriIpcService.closePty(paneId);
@@ -584,10 +686,42 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
                 : 'Disconnected'}
             </span>
           </span>
+
+          {autoReconnectSec !== null && (
+            <span className="inline-flex items-center space-x-1 text-[10px] font-mono px-1.5 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-amber-300 animate-pulse">
+              <span>Auto-reconnecting in {autoReconnectSec}s</span>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  cancelAutoReconnect();
+                }}
+                className="ml-1 text-amber-400 hover:text-white underline cursor-pointer"
+              >
+                Cancel
+              </button>
+            </span>
+          )}
         </div>
 
         {/* Pane Controls */}
         <div className="flex items-center space-x-1">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setSearchOpen((prev) => !prev);
+            }}
+            className={`p-1 rounded-lg transition-colors cursor-pointer ${
+              searchOpen
+                ? 'bg-emerald-500/20 text-emerald-300'
+                : 'text-slate-400 hover:text-white hover:bg-slate-800'
+            }`}
+            title="Find in Buffer (Ctrl+Shift+F)"
+          >
+            <Search className="w-3.5 h-3.5" />
+          </button>
+
           <button
             type="button"
             onClick={(e) => handleReconnect(e)}
@@ -636,7 +770,14 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
       </div>
 
       {/* Terminal Canvas Container */}
-      <div className="relative flex-1 w-full overflow-hidden">
+      <div
+        onContextMenu={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          setContextMenuPos({ x: e.clientX, y: e.clientY });
+        }}
+        className="relative flex-1 w-full overflow-hidden"
+      >
         <div
           ref={containerRef}
           className="h-full w-full overflow-hidden"
@@ -948,6 +1089,236 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
           <div className="absolute bottom-4 right-4 bg-slate-900/90 border border-emerald-500/40 text-emerald-400 font-mono text-xs px-3 py-1.5 rounded-lg shadow-xl backdrop-blur-sm pointer-events-none z-30 animate-in fade-in zoom-in-95 duration-100 flex items-center space-x-1.5">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
             <span>Terminal Zoom: {zoomFeedback}</span>
+          </div>
+        )}
+
+        {/* Floating In-Terminal Search HUD Bar (Ctrl+Shift+F) */}
+        {searchOpen && (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="absolute top-3 right-4 z-40 bg-slate-900/95 backdrop-blur-md border border-slate-700/80 rounded-xl shadow-2xl p-1.5 flex items-center space-x-2 text-xs animate-in fade-in slide-in-from-top-2 duration-150 select-none"
+          >
+            <div className="flex items-center space-x-1.5 bg-slate-950 px-2.5 py-1 rounded-lg border border-slate-800 focus-within:border-emerald-500">
+              <Search className="w-3.5 h-3.5 text-slate-400" />
+              <input
+                type="text"
+                autoFocus
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  if (searchAddonRef.current && e.target.value) {
+                    searchAddonRef.current.findNext(e.target.value, {
+                      caseSensitive: searchMatchCase,
+                      incremental: true,
+                    });
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    if (e.shiftKey) {
+                      searchAddonRef.current?.findPrevious(searchQuery, { caseSensitive: searchMatchCase });
+                    } else {
+                      searchAddonRef.current?.findNext(searchQuery, { caseSensitive: searchMatchCase });
+                    }
+                  } else if (e.key === 'Escape') {
+                    setSearchOpen(false);
+                  }
+                }}
+                placeholder="Find in terminal..."
+                className="bg-transparent text-white placeholder-slate-500 text-xs font-mono focus:outline-none w-36 sm:w-48"
+              />
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                const nextCase = !searchMatchCase;
+                setSearchMatchCase(nextCase);
+                if (searchQuery && searchAddonRef.current) {
+                  searchAddonRef.current.findNext(searchQuery, { caseSensitive: nextCase });
+                }
+              }}
+              className={`px-1.5 py-1 rounded text-[11px] font-mono font-bold transition-colors cursor-pointer ${
+                searchMatchCase
+                  ? 'bg-emerald-500/25 text-emerald-300 border border-emerald-500/50'
+                  : 'text-slate-400 hover:text-white hover:bg-slate-800 border border-transparent'
+              }`}
+              title="Match Case (Aa)"
+            >
+              Aa
+            </button>
+
+            <button
+              type="button"
+              onClick={() => searchAddonRef.current?.findPrevious(searchQuery, { caseSensitive: searchMatchCase })}
+              className="p-1 text-slate-400 hover:text-white hover:bg-slate-800 rounded transition-colors cursor-pointer"
+              title="Previous Match (Shift+Enter)"
+            >
+              <ChevronUp className="w-3.5 h-3.5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => searchAddonRef.current?.findNext(searchQuery, { caseSensitive: searchMatchCase })}
+              className="p-1 text-slate-400 hover:text-white hover:bg-slate-800 rounded transition-colors cursor-pointer"
+              title="Next Match (Enter)"
+            >
+              <ChevronDown className="w-3.5 h-3.5" />
+            </button>
+
+            <div className="h-4 w-[1px] bg-slate-800" />
+
+            <button
+              type="button"
+              onClick={() => setSearchOpen(false)}
+              className="p-1 text-slate-400 hover:text-rose-400 hover:bg-slate-800 rounded transition-colors cursor-pointer"
+              title="Close (Esc)"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
+        {/* Custom BDS Context Menu (Right-Click) */}
+        {contextMenuPos && (
+          <div
+            style={{
+              position: 'fixed',
+              left: `${Math.min(contextMenuPos.x, window.innerWidth - 230)}px`,
+              top: `${Math.min(contextMenuPos.y, window.innerHeight - 320)}px`,
+            }}
+            onClick={(e) => e.stopPropagation()}
+            className="z-50 min-w-[210px] bg-slate-900/95 backdrop-blur-xl border border-slate-700/80 rounded-xl shadow-2xl p-1 text-xs select-none animate-in fade-in zoom-in-95 duration-100 text-slate-200"
+          >
+            <button
+              type="button"
+              onClick={() => {
+                const sel = termRef.current?.getSelection();
+                if (sel) navigator.clipboard.writeText(sel).catch(() => {});
+                setContextMenuPos(null);
+              }}
+              className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition-colors text-left cursor-pointer"
+            >
+              <span className="flex items-center space-x-2">
+                <Copy className="w-3.5 h-3.5 text-slate-400" />
+                <span>Copy</span>
+              </span>
+              <kbd className="text-[10px] text-slate-500 font-mono">Ctrl+Shift+C</kbd>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                navigator.clipboard
+                  .readText()
+                  .then((text) => {
+                    if (text && termRef.current) termRef.current.paste(text);
+                  })
+                  .catch(() => {});
+                setContextMenuPos(null);
+              }}
+              className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition-colors text-left cursor-pointer"
+            >
+              <span className="flex items-center space-x-2">
+                <ClipboardPaste className="w-3.5 h-3.5 text-slate-400" />
+                <span>Paste</span>
+              </span>
+              <kbd className="text-[10px] text-slate-500 font-mono">Ctrl+Shift+V</kbd>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                termRef.current?.selectAll();
+                setContextMenuPos(null);
+              }}
+              className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition-colors text-left cursor-pointer"
+            >
+              <span className="flex items-center space-x-2">
+                <CheckSquare className="w-3.5 h-3.5 text-slate-400" />
+                <span>Select All</span>
+              </span>
+              <kbd className="text-[10px] text-slate-500 font-mono">Ctrl+A</kbd>
+            </button>
+
+            <div className="h-[1px] bg-slate-800 my-1 mx-1.5" />
+
+            <button
+              type="button"
+              onClick={() => {
+                setSearchOpen(true);
+                setContextMenuPos(null);
+              }}
+              className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition-colors text-left cursor-pointer"
+            >
+              <span className="flex items-center space-x-2">
+                <Search className="w-3.5 h-3.5 text-slate-400" />
+                <span>Find in Terminal...</span>
+              </span>
+              <kbd className="text-[10px] text-slate-500 font-mono">Ctrl+Shift+F</kbd>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                termRef.current?.clear();
+                setContextMenuPos(null);
+              }}
+              className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition-colors text-left cursor-pointer"
+            >
+              <span className="flex items-center space-x-2">
+                <Eraser className="w-3.5 h-3.5 text-slate-400" />
+                <span>Clear Scrollback</span>
+              </span>
+              <kbd className="text-[10px] text-slate-500 font-mono">Ctrl+L</kbd>
+            </button>
+
+            <div className="h-[1px] bg-slate-800 my-1 mx-1.5" />
+
+            <button
+              type="button"
+              onClick={() => {
+                splitPane(paneId, 'vertical');
+                setContextMenuPos(null);
+              }}
+              className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition-colors text-left cursor-pointer"
+            >
+              <span className="flex items-center space-x-2">
+                <Columns className="w-3.5 h-3.5 text-slate-400" />
+                <span>Split Vertically</span>
+              </span>
+              <kbd className="text-[10px] text-slate-500 font-mono">Alt+Shift+D</kbd>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                splitPane(paneId, 'horizontal');
+                setContextMenuPos(null);
+              }}
+              className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition-colors text-left cursor-pointer"
+            >
+              <span className="flex items-center space-x-2">
+                <Rows className="w-3.5 h-3.5 text-slate-400" />
+                <span>Split Horizontally</span>
+              </span>
+              <kbd className="text-[10px] text-slate-500 font-mono">Alt+Shift+H</kbd>
+            </button>
+
+            <div className="h-[1px] bg-slate-800 my-1 mx-1.5" />
+
+            <button
+              type="button"
+              onClick={() => {
+                handleReconnect();
+                setContextMenuPos(null);
+              }}
+              className="w-full flex items-center space-x-2 px-2.5 py-1.5 rounded-lg text-emerald-400 hover:bg-emerald-500/10 transition-colors text-left cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Reconnect Session</span>
+            </button>
           </div>
         )}
       </div>

@@ -7,13 +7,12 @@ pub mod net_tools;
 pub mod ai;
 pub mod updater;
 pub mod terminal;
-pub mod sync_service;
 
 use std::sync::Arc;
 use tauri::{Manager, State};
 
 use crate::models::{
-    AppSettings, AttachedPaneBuffer, DeviceIdentity, DnsRecordResult, HostConfig, HostGroup, KnownHostItem,
+    AppSettings, AttachedPaneBuffer, DnsRecordResult, HostConfig, HostGroup, KnownHostItem,
     PortForwardRule, SavedWorkspace, SftpItem, SnippetItem, SshKeyItem, UpdateCheckResult,
 };
 use crate::vault::VaultManager;
@@ -22,7 +21,6 @@ use crate::forward::ForwardManager;
 use crate::sftp::SftpManager;
 use crate::net_tools::NetToolsManager;
 use crate::ai::AiClient;
-use crate::sync_service::SyncService;
 
 pub struct AppServices {
     pub vault: Arc<VaultManager>,
@@ -32,7 +30,6 @@ pub struct AppServices {
     pub net_tools: Arc<NetToolsManager>,
     pub ai: Arc<AiClient>,
     pub terminal: terminal::TerminalManager,
-    pub sync: Arc<SyncService>,
 }
 
 #[tauri::command]
@@ -337,122 +334,6 @@ async fn set_onboarded(onboarded: bool, state: State<'_, AppServices>) -> Result
     state.vault.set_onboarded(onboarded).await.map_err(|e| e.to_string())
 }
 
-// === P2P Device Identity & Sync Commands ===
-#[tauri::command]
-async fn get_device_identity(state: State<'_, AppServices>) -> Result<DeviceIdentity, String> {
-    Ok(state.vault.get_or_create_device_identity().await)
-}
-
-#[tauri::command]
-async fn update_device_name(new_name: String, state: State<'_, AppServices>) -> Result<(), String> {
-    state.vault.update_device_name(&new_name).await.map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-async fn get_paired_devices(state: State<'_, AppServices>) -> Result<Vec<DeviceIdentity>, String> {
-    Ok(state.vault.get_paired_devices().await)
-}
-
-#[tauri::command]
-async fn save_paired_device(device: DeviceIdentity, state: State<'_, AppServices>) -> Result<(), String> {
-    state.vault.save_paired_device(device).await.map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-async fn delete_paired_device(device_id: String, state: State<'_, AppServices>) -> Result<(), String> {
-    state.vault.delete_paired_device(&device_id).await.map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-async fn generate_sync_otp() -> Result<String, String> {
-    use rand::Rng;
-    let mut rng = rand::thread_rng();
-    let code: u32 = rng.gen_range(100_000..999_999);
-    Ok(code.to_string())
-}
-
-#[derive(serde::Serialize)]
-struct LocalNetworkInfo {
-    ip: String,
-    port: u16,
-    bind_address: String,
-}
-
-static CACHED_LAN_IP: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-
-fn get_preferred_lan_ip() -> String {
-    if let Some(cached) = CACHED_LAN_IP.get() {
-        return cached.clone();
-    }
-
-    let detected = {
-        #[cfg(windows)]
-        {
-            use std::process::Command;
-            use std::os::windows::process::CommandExt;
-            // Query IPv4 address of the physical adapter with the default gateway (WiFi / Ethernet) without spawning a window
-            let ps_cmd = r#"Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway } | Select-Object -ExpandProperty IPv4Address | Where-Object { $_.IPAddress -like '192.168.*' -or $_.IPAddress -like '10.*' -or ($_.IPAddress -ge '172.16.0.0' -and $_.IPAddress -le '172.31.255.255' -and $_.InterfaceAlias -notmatch 'WARP|WSL|vEthernet|VMware|Virtual|Tailscale|wt') } | Select-Object -First 1 -ExpandProperty IPAddress"#;
-            let mut cmd = Command::new("powershell");
-            cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
-            cmd.args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", ps_cmd]);
-            if let Ok(output) = cmd.output() {
-                let res = String::from_utf8_lossy(&output.stdout).trim().to_string();
-                if !res.is_empty() && res.contains('.') {
-                    res
-                } else {
-                    probe_socket_ip()
-                }
-            } else {
-                probe_socket_ip()
-            }
-        }
-        #[cfg(not(windows))]
-        {
-            probe_socket_ip()
-        }
-    };
-
-    let _ = CACHED_LAN_IP.set(detected.clone());
-    detected
-}
-
-fn probe_socket_ip() -> String {
-    match std::net::UdpSocket::bind("0.0.0.0:0") {
-        Ok(socket) => {
-            if socket.connect("192.168.1.1:80").is_ok() {
-                if let Ok(local_addr) = socket.local_addr() {
-                    let ip = local_addr.ip().to_string();
-                    if ip != "127.0.0.1" && !ip.starts_with("172.16.") {
-                        return ip;
-                    }
-                }
-            }
-            if socket.connect("8.8.8.8:80").is_ok() {
-                if let Ok(local_addr) = socket.local_addr() {
-                    let ip = local_addr.ip().to_string();
-                    if !ip.starts_with("172.16.") {
-                        return ip;
-                    }
-                }
-            }
-            "127.0.0.1".to_string()
-        }
-        Err(_) => "127.0.0.1".to_string(),
-    }
-}
-
-#[tauri::command]
-async fn get_local_sync_network_info() -> Result<LocalNetworkInfo, String> {
-    let port = 42880;
-    let local_ip = get_preferred_lan_ip();
-
-    Ok(LocalNetworkInfo {
-        ip: local_ip,
-        port,
-        bind_address: format!("0.0.0.0:{}", port),
-    })
-}
-
 #[tauri::command]
 fn get_app_version() -> Result<String, String> {
     if let Ok(v) = serde_json::from_str::<serde_json::Value>(include_str!("../../version.json")) {
@@ -471,38 +352,6 @@ fn get_app_version() -> Result<String, String> {
         }
     }
     Ok(env!("CARGO_PKG_VERSION").to_string())
-}
-
-#[tauri::command]
-async fn start_sync_server(
-    port: u16,
-    otp: String,
-    state: State<'_, AppServices>,
-) -> Result<String, String> {
-    state.sync.start_server(port, otp).await
-}
-
-#[tauri::command]
-async fn stop_sync_server(state: State<'_, AppServices>) -> Result<(), String> {
-    state.sync.stop_server().await;
-    Ok(())
-}
-
-#[tauri::command]
-async fn sync_client_probe(
-    target_address: String,
-    state: State<'_, AppServices>,
-) -> Result<sync_service::SyncResponsePacket, String> {
-    state.sync.client_probe(&target_address).await
-}
-
-#[tauri::command]
-async fn sync_client_commit(
-    target_address: String,
-    otp: String,
-    state: State<'_, AppServices>,
-) -> Result<sync_service::SyncResponsePacket, String> {
-    state.sync.client_commit(&target_address, &otp).await
 }
 
 // === SSH & PTY Commands ===
@@ -946,7 +795,6 @@ pub fn run() {
             let sftp = Arc::new(SftpManager::new(vault.clone(), Some(app_handle.clone())));
             let net_tools = Arc::new(NetToolsManager::new(app_handle.clone()));
             let ai = Arc::new(AiClient::new(vault.clone()));
-            let sync = Arc::new(SyncService::new(vault.clone()));
 
             app.manage(AppServices {
                 vault,
@@ -956,7 +804,6 @@ pub fn run() {
                 net_tools,
                 ai,
                 terminal,
-                sync,
             });
 
             #[cfg(desktop)]
@@ -1011,18 +858,7 @@ pub fn run() {
             save_settings,
             is_onboarded,
             set_onboarded,
-            get_device_identity,
-            update_device_name,
-            get_paired_devices,
-            save_paired_device,
-            delete_paired_device,
-            generate_sync_otp,
-            get_local_sync_network_info,
             get_app_version,
-            start_sync_server,
-            stop_sync_server,
-            sync_client_probe,
-            sync_client_commit,
             open_ssh_session,
             write_pty,
             resize_pty,

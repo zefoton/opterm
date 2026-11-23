@@ -164,7 +164,7 @@ export const useAiStore = create<AiState>((set, get) => ({
   executeActionCard: async (card: AiActionCard, targetPaneId?: string) => {
     const paneId = targetPaneId || useAppStore.getState().activePaneId;
     if (!paneId) {
-      alert('Please connect to a host or select an active terminal pane first.');
+      console.warn('[AiStore] No active terminal pane connected to execute action card.');
       return;
     }
 

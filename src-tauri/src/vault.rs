@@ -12,7 +12,7 @@ use rand::RngCore;
 use zeroize::Zeroize;
 
 use crate::models::{
-    AppSettings, DeviceIdentity, HostConfig, HostGroup, KnownHostItem, PortForwardRule, SavedWorkspace, SnippetItem, SshKeyItem,
+    AppSettings, HostConfig, HostGroup, KnownHostItem, PortForwardRule, SavedWorkspace, SnippetItem, SshKeyItem,
 };
 
 const DB_FILENAME: &str = "opterm_vault.sqlite";
@@ -916,110 +916,6 @@ impl VaultManager {
             "INSERT OR REPLACE INTO app_settings (key, value) VALUES ('config', ?)",
             params![json],
         )?;
-        Ok(())
-    }
-
-    // === P2P Device Identity & Sync ===
-    pub async fn get_or_create_device_identity(&self) -> DeviceIdentity {
-        let conn = self.conn.lock().await;
-        let row_id: Result<String, _> = conn.query_row(
-            "SELECT value FROM local_identity WHERE key = 'device_id'",
-            [],
-            |r| r.get(0),
-        );
-
-        let device_id = match row_id {
-            Ok(id) => id,
-            Err(_) => {
-                let u = uuid::Uuid::new_v4().to_string();
-                let short_id = format!("OPT-{}", &u[..8].to_uppercase());
-                let _ = conn.execute(
-                    "INSERT OR REPLACE INTO local_identity (key, value) VALUES ('device_id', ?)",
-                    params![short_id],
-                );
-                short_id
-            }
-        };
-
-        let device_name = match conn.query_row(
-            "SELECT value FROM local_identity WHERE key = 'device_name'",
-            [],
-            |r| r.get(0),
-        ) {
-            Ok(n) => n,
-            Err(_) => {
-                let default_name = std::env::var("COMPUTERNAME")
-                    .or_else(|_| std::env::var("HOSTNAME"))
-                    .unwrap_or_else(|_| "OpTerm-Client".to_string());
-                let _ = conn.execute(
-                    "INSERT OR REPLACE INTO local_identity (key, value) VALUES ('device_name', ?)",
-                    params![default_name],
-                );
-                default_name
-            }
-        };
-
-        DeviceIdentity {
-            device_id,
-            device_name,
-            device_type: "desktop".to_string(),
-            platform: std::env::consts::OS.to_string(),
-            ip_address: Some("127.0.0.1".to_string()),
-            paired_at: chrono::Utc::now().to_rfc3339(),
-            last_seen: chrono::Utc::now().to_rfc3339(),
-            status: "connected".to_string(),
-        }
-    }
-
-    pub async fn update_device_name(&self, new_name: &str) -> Result<()> {
-        let conn = self.conn.lock().await;
-        conn.execute(
-            "INSERT OR REPLACE INTO local_identity (key, value) VALUES ('device_name', ?)",
-            params![new_name],
-        )?;
-        Ok(())
-    }
-
-    pub async fn get_paired_devices(&self) -> Vec<DeviceIdentity> {
-        let conn = self.conn.lock().await;
-        let mut stmt = match conn.prepare(
-            "SELECT device_id, device_name, device_type, platform, ip_address, paired_at, last_seen, status FROM paired_devices"
-        ) {
-            Ok(s) => s,
-            Err(_) => return Vec::new(),
-        };
-
-        let rows = stmt.query_map([], |row| {
-            Ok(DeviceIdentity {
-                device_id: row.get(0)?,
-                device_name: row.get(1)?,
-                device_type: row.get(2)?,
-                platform: row.get(3)?,
-                ip_address: row.get(4)?,
-                paired_at: row.get(5)?,
-                last_seen: row.get(6)?,
-                status: row.get(7)?,
-            })
-        });
-
-        match rows {
-            Ok(iter) => iter.filter_map(|r| r.ok()).collect(),
-            Err(_) => Vec::new(),
-        }
-    }
-
-    pub async fn save_paired_device(&self, dev: DeviceIdentity) -> Result<()> {
-        let conn = self.conn.lock().await;
-        conn.execute(
-            "INSERT OR REPLACE INTO paired_devices (device_id, device_name, device_type, platform, ip_address, paired_at, last_seen, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            params![dev.device_id, dev.device_name, dev.device_type, dev.platform, dev.ip_address, dev.paired_at, dev.last_seen, dev.status],
-        )?;
-        Ok(())
-    }
-
-    pub async fn delete_paired_device(&self, device_id: &str) -> Result<()> {
-        let conn = self.conn.lock().await;
-        conn.execute("DELETE FROM paired_devices WHERE device_id = ?", params![device_id])?;
         Ok(())
     }
 

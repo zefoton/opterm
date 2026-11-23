@@ -75,6 +75,12 @@ export const SftpManager: React.FC = () => {
     item: SftpItem;
   } | null>(null);
 
+  // Custom Delete Confirmation State (No native browser popups)
+  const [deleteConfirmTarget, setDeleteConfirmTarget] = useState<{
+    pane: 'left' | 'right';
+    item: SftpItem;
+  } | null>(null);
+
   // Sync external selectedSftpHostId into right pane
   useEffect(() => {
     if (selectedSftpHostId && selectedSftpHostId !== rightSourceId) {
@@ -266,25 +272,31 @@ export const SftpManager: React.FC = () => {
     }
   };
 
-  // Delete Action
-  const handleDelete = async (pane: 'left' | 'right', item: SftpItem) => {
+  // Delete Action (Custom Non-blocking Popover Modal)
+  const handleDelete = (pane: 'left' | 'right', item: SftpItem) => {
+    setDeleteConfirmTarget({ pane, item });
+    setContextMenu(null);
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteConfirmTarget) return;
+    const { pane, item } = deleteConfirmTarget;
     const sourceId = pane === 'left' ? leftSourceId : rightSourceId;
     const currentPath = pane === 'left' ? leftPath : rightPath;
 
-    if (confirm(`Delete ${item.isDir ? 'directory' : 'file'} "${item.name}"?`)) {
-      try {
-        setTransferError(null);
-        if (sourceId === 'local') {
-          await TauriIpcService.localFsDelete(item.path, item.isDir);
-        } else {
-          await TauriIpcService.sftpDeleteEntry(sourceId, item.path, item.isDir);
-        }
-        await loadPaneDirectory(pane, sourceId, currentPath);
-      } catch (e: any) {
-        setTransferError(typeof e === 'string' ? e : e?.message || 'Delete failed');
+    try {
+      setTransferError(null);
+      if (sourceId === 'local') {
+        await TauriIpcService.localFsDelete(item.path, item.isDir);
+      } else {
+        await TauriIpcService.sftpDeleteEntry(sourceId, item.path, item.isDir);
       }
+      await loadPaneDirectory(pane, sourceId, currentPath);
+    } catch (e: any) {
+      setTransferError(typeof e === 'string' ? e : e?.message || 'Delete failed');
+    } finally {
+      setDeleteConfirmTarget(null);
     }
-    setContextMenu(null);
   };
 
   // Rename Action
@@ -851,6 +863,44 @@ export const SftpManager: React.FC = () => {
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* MODAL: DELETE CONFIRMATION (Custom BDS Non-blocking Modal) */}
+      {deleteConfirmTarget && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4 animate-in fade-in duration-150">
+          <div className="bg-[#090D16] border border-slate-800 rounded-2xl p-5 max-w-sm w-full shadow-2xl space-y-4">
+            <div className="flex items-center space-x-3">
+              <div className="w-9 h-9 rounded-xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center text-rose-400 shrink-0">
+                <Trash2 className="w-4 h-4" />
+              </div>
+              <div>
+                <h4 className="text-sm font-semibold text-white">Delete {deleteConfirmTarget.item.isDir ? 'Folder' : 'File'}</h4>
+                <p className="text-xs text-slate-400 truncate max-w-[220px]">
+                  {deleteConfirmTarget.item.name}
+                </p>
+              </div>
+            </div>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              Are you sure you want to permanently delete this {deleteConfirmTarget.item.isDir ? 'directory and all of its files' : 'file'}? This action cannot be undone.
+            </p>
+            <div className="flex items-center justify-end space-x-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setDeleteConfirmTarget(null)}
+                className="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={confirmDelete}
+                className="px-4 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold shadow-md transition-colors cursor-pointer"
+              >
+                Delete
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

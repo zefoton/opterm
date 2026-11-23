@@ -68,8 +68,10 @@ export const NetworkToolsView: React.FC = () => {
   const [isSplitView, setIsSplitView] = useState(false);
   const [secondaryTab, setSecondaryTab] = useState<'ping' | 'traceroute' | 'speedtest' | 'dns'>('speedtest');
 
-  // Common target host input
-  const [targetHost, setTargetHost] = useState(hosts[0]?.hostname || '1.1.1.1');
+  // Tool-specific target inputs
+  const [pingHost, setPingHost] = useState(hosts[0]?.hostname || '1.1.1.1');
+  const [traceHost, setTraceHost] = useState(hosts[0]?.hostname || '1.1.1.1');
+  const [dnsHost, setDnsHost] = useState('google.com');
 
   // 1. Ping State
   const [pingContinuous, setPingContinuous] = useState(false);
@@ -115,7 +117,7 @@ export const NetworkToolsView: React.FC = () => {
 
   // --- Ping Handlers ---
   const handleStartPing = async () => {
-    if (!targetHost.trim() || isPinging) return;
+    if (!pingHost.trim() || isPinging) return;
 
     const sessionId = `ping-${Date.now()}`;
     currentPingSessionRef.current = sessionId;
@@ -126,7 +128,7 @@ export const NetworkToolsView: React.FC = () => {
       setPingPackets((prev) => [...prev, packet]);
     });
 
-    await TauriIpcService.startPing(sessionId, targetHost.trim(), pingContinuous);
+    await TauriIpcService.startPing(sessionId, pingHost.trim(), pingContinuous);
 
     // If standard 4-packet mode, auto-stop after duration
     if (!pingContinuous) {
@@ -149,7 +151,7 @@ export const NetworkToolsView: React.FC = () => {
 
   // --- Traceroute Handlers ---
   const handleStartTraceroute = async () => {
-    if (!targetHost.trim() || isTracing) return;
+    if (!traceHost.trim() || isTracing) return;
 
     const sessionId = `trace-${Date.now()}`;
     currentTraceSessionRef.current = sessionId;
@@ -161,7 +163,7 @@ export const NetworkToolsView: React.FC = () => {
     });
     traceUnlistenRef.current = unlisten;
 
-    await TauriIpcService.startTraceroute(sessionId, targetHost.trim());
+    await TauriIpcService.startTraceroute(sessionId, traceHost.trim());
   };
 
   const handleStopTraceroute = async () => {
@@ -243,12 +245,12 @@ export const NetworkToolsView: React.FC = () => {
   // --- DNS Lookup Handlers ---
   const handleStartDnsLookup = async (typeOverride?: string) => {
     const queryType = typeof typeOverride === 'string' ? typeOverride : dnsRecordType;
-    if (!targetHost.trim() || isDnsLoading) return;
+    if (!dnsHost.trim() || isDnsLoading) return;
     setIsDnsLoading(true);
     setDnsResults([]);
 
     try {
-      const results = await TauriIpcService.lookupDns(targetHost.trim(), [queryType]);
+      const results = await TauriIpcService.lookupDns(dnsHost.trim(), [queryType]);
       setDnsResults(results);
     } catch (e) {
       console.error('DNS lookup failed', e);
@@ -277,8 +279,28 @@ export const NetworkToolsView: React.FC = () => {
           <div className="space-y-4 h-full flex flex-col">
             {/* Control Bar */}
             <div className="flex flex-wrap items-center justify-between gap-3 p-3 bg-slate-900 rounded-xl border border-slate-800">
-              <div className="flex items-center space-x-3">
-                <label className="flex items-center space-x-2 text-xs text-slate-300 cursor-pointer">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <div className="flex items-center space-x-1.5 bg-slate-950 border border-slate-700 focus-within:border-emerald-500 rounded-lg px-2.5 py-1">
+                  <Globe className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  <input
+                    type="text"
+                    value={pingHost}
+                    onChange={(e) => setPingHost(e.target.value)}
+                    disabled={isPinging}
+                    placeholder="Target IP / Host (e.g. 1.1.1.1)"
+                    className="bg-transparent text-xs text-white font-mono focus:outline-none w-36 sm:w-48"
+                  />
+                </div>
+                {hosts.length > 0 && (
+                  <ServerSelectDropdown
+                    hosts={hosts}
+                    selectedHostId={hosts.find((h) => h.hostname === pingHost)?.id}
+                    onSelectHost={(h) => setPingHost(h.hostname)}
+                    placeholder="Vault Server"
+                    compact={true}
+                  />
+                )}
+                <label className="flex items-center space-x-2 text-xs text-slate-300 cursor-pointer ml-1">
                   <input
                     type="checkbox"
                     checked={pingContinuous}
@@ -286,7 +308,7 @@ export const NetworkToolsView: React.FC = () => {
                     disabled={isPinging}
                     className="w-4 h-4 accent-emerald-500 rounded bg-slate-950 cursor-pointer"
                   />
-                  <span>Continuous Ping (-t stream)</span>
+                  <span>Continuous Ping (-t)</span>
                 </label>
               </div>
 
@@ -389,10 +411,30 @@ export const NetworkToolsView: React.FC = () => {
       case 'traceroute':
         return (
           <div className="space-y-4 h-full flex flex-col">
-            <div className="flex items-center justify-between p-3 bg-slate-900 rounded-xl border border-slate-800">
-              <span className="text-xs text-slate-300">
-                Trace network hops to <span className="font-mono text-emerald-400">{targetHost || 'target'}</span>
-              </span>
+            <div className="flex flex-wrap items-center justify-between gap-3 p-3 bg-slate-900 rounded-xl border border-slate-800">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <div className="flex items-center space-x-1.5 bg-slate-950 border border-slate-700 focus-within:border-emerald-500 rounded-lg px-2.5 py-1">
+                  <Network className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  <input
+                    type="text"
+                    value={traceHost}
+                    onChange={(e) => setTraceHost(e.target.value)}
+                    disabled={isTracing}
+                    placeholder="Target IP / Host (e.g. 8.8.8.8)"
+                    className="bg-transparent text-xs text-white font-mono focus:outline-none w-36 sm:w-48"
+                  />
+                </div>
+                {hosts.length > 0 && (
+                  <ServerSelectDropdown
+                    hosts={hosts}
+                    selectedHostId={hosts.find((h) => h.hostname === traceHost)?.id}
+                    onSelectHost={(h) => setTraceHost(h.hostname)}
+                    placeholder="Vault Server"
+                    compact={true}
+                  />
+                )}
+                <span className="text-xs text-slate-400 hidden sm:inline">Trace hops to host</span>
+              </div>
 
               <div className="flex items-center space-x-2">
                 {!isTracing ? (
@@ -445,7 +487,7 @@ export const NetworkToolsView: React.FC = () => {
                   {tracerouteHops.length === 0 && (
                     <tr>
                       <td colSpan={4} className="px-4 py-8 text-center text-slate-500 font-sans">
-                        Click 'Start Traceroute' to trace hops toward {targetHost || 'host'}.
+                        Click 'Start Traceroute' to trace hops toward {traceHost || 'host'}.
                       </td>
                     </tr>
                   )}
@@ -643,28 +685,49 @@ export const NetworkToolsView: React.FC = () => {
       case 'dns':
         return (
           <div className="space-y-4 h-full flex flex-col">
-            <div className="p-3 bg-slate-900 rounded-xl border border-slate-800 flex items-center justify-between gap-3">
-              <div className="flex items-center space-x-2">
-                <span className="text-xs font-medium text-slate-300">Record Type:</span>
-                {['A', 'AAAA', 'CNAME', 'MX', 'TXT'].map((t) => (
-                  <button
-                    key={t}
-                    type="button"
-                    onClick={() => {
-                      setDnsRecordType(t);
-                      if (targetHost.trim() && !isDnsLoading) {
-                        handleStartDnsLookup(t);
-                      }
-                    }}
-                    className={`px-3 py-1 rounded text-xs font-mono font-medium transition-colors cursor-pointer ${
-                      dnsRecordType === t
-                        ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/50'
-                        : 'bg-slate-950 text-slate-400 hover:text-white'
-                    }`}
-                  >
-                    {t}
-                  </button>
-                ))}
+            <div className="p-3 bg-slate-900 rounded-xl border border-slate-800 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <div className="flex items-center space-x-1.5 bg-slate-950 border border-slate-700 focus-within:border-emerald-500 rounded-lg px-2.5 py-1">
+                  <Globe className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  <input
+                    type="text"
+                    value={dnsHost}
+                    onChange={(e) => setDnsHost(e.target.value)}
+                    disabled={isDnsLoading}
+                    placeholder="Domain (e.g. google.com)"
+                    className="bg-transparent text-xs text-white font-mono focus:outline-none w-36 sm:w-44"
+                  />
+                </div>
+                {hosts.length > 0 && (
+                  <ServerSelectDropdown
+                    hosts={hosts}
+                    selectedHostId={hosts.find((h) => h.hostname === dnsHost)?.id}
+                    onSelectHost={(h) => setDnsHost(h.hostname)}
+                    placeholder="Vault Server"
+                    compact={true}
+                  />
+                )}
+                <div className="flex items-center space-x-1 bg-slate-950 p-1 rounded-lg border border-slate-800">
+                  {['A', 'AAAA', 'CNAME', 'MX', 'TXT'].map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => {
+                        setDnsRecordType(t);
+                        if (dnsHost.trim() && !isDnsLoading) {
+                          handleStartDnsLookup(t);
+                        }
+                      }}
+                      className={`px-2.5 py-0.5 rounded text-[11px] font-mono font-medium transition-colors cursor-pointer ${
+                        dnsRecordType === t
+                          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/50'
+                          : 'bg-transparent text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {t}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               <button
@@ -701,7 +764,7 @@ export const NetworkToolsView: React.FC = () => {
                   {dnsResults.length === 0 && (
                     <tr>
                       <td colSpan={4} className="px-4 py-8 text-center text-slate-500 font-sans">
-                        Click 'Lookup Records' to resolve DNS entries for {targetHost || 'host'}.
+                        Click 'Lookup Records' to resolve DNS entries for {dnsHost || 'host'}.
                       </td>
                     </tr>
                   )}
@@ -725,30 +788,6 @@ export const NetworkToolsView: React.FC = () => {
           <p className="text-xs text-slate-400 mt-1">
             Real OS-backed network utilities with live streaming output and cancellation.
           </p>
-        </div>
-
-        {/* Global Target Host / IP Input Bar */}
-        <div className="flex items-center space-x-2">
-          <Globe className="w-4 h-4 text-emerald-400 shrink-0" />
-          <div className="flex items-center bg-slate-900 border border-slate-800 focus-within:border-emerald-500 rounded-lg shadow-sm">
-            <input
-              type="text"
-              value={targetHost}
-              onChange={(e) => setTargetHost(e.target.value)}
-              placeholder="e.g. 1.1.1.1, google.com, 192.168.1.1"
-              className="bg-transparent px-3 py-1.5 text-xs text-white font-mono focus:outline-none w-48 sm:w-64"
-            />
-          </div>
-          {hosts.length > 0 && (
-            <ServerSelectDropdown
-              hosts={hosts}
-              selectedHostId={hosts.find((h) => h.hostname === targetHost)?.id}
-              onSelectHost={(h) => setTargetHost(h.hostname)}
-              placeholder="Select Server"
-              align="right"
-              compact={true}
-            />
-          )}
         </div>
       </div>
 
