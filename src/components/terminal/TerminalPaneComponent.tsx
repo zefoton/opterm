@@ -23,6 +23,8 @@ import {
   Search,
   ChevronUp,
   ChevronDown,
+  FileCode,
+  Download,
 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { useAiStore } from '../../store/useAiStore';
@@ -101,6 +103,7 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
   const {
     activePaneId,
     setActivePaneId,
+    activeTabId,
     splitPane,
     closePane,
     settings,
@@ -588,6 +591,25 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
     settings.theme,
     paneId,
   ]);
+
+  // Instant fit & resize on tab activation
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      try {
+        fitAddonRef.current?.fit();
+        if (termRef.current) {
+          TauriIpcService.resizePty(
+            paneId,
+            termRef.current.cols,
+            termRef.current.rows
+          ).catch(() => {});
+        }
+      } catch {
+        // ignore
+      }
+    }, 50);
+    return () => clearTimeout(timer);
+  }, [activeTabId, paneId]);
 
   const handleReconnect = async (e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
@@ -1240,6 +1262,53 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
                 <span>Select All</span>
               </span>
               <kbd className="text-[10px] text-slate-500 font-mono">Ctrl+A</kbd>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                const sel = termRef.current?.getSelection();
+                if (sel) {
+                  navigator.clipboard.writeText(`\`\`\`bash\n${sel}\n\`\`\``).catch(() => {});
+                }
+                setContextMenuPos(null);
+              }}
+              className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition-colors text-left cursor-pointer"
+            >
+              <span className="flex items-center space-x-2">
+                <FileCode className="w-3.5 h-3.5 text-slate-400" />
+                <span>Copy as Markdown</span>
+              </span>
+              <kbd className="text-[10px] text-slate-500 font-mono">```bash</kbd>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (termRef.current) {
+                  const buffer = termRef.current.buffer.active;
+                  let fullText = '';
+                  for (let i = 0; i < buffer.length; i++) {
+                    const line = buffer.getLine(i);
+                    if (line) fullText += line.translateToString(true) + '\n';
+                  }
+                  const blob = new Blob([fullText.trimEnd()], { type: 'text/plain;charset=utf-8' });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  a.href = url;
+                  a.download = `${hostName.toLowerCase().replace(/\s+/g, '-')}-session-${new Date().toISOString().replace(/[:.]/g, '-')}.log`;
+                  a.click();
+                  URL.revokeObjectURL(url);
+                }
+                setContextMenuPos(null);
+              }}
+              className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition-colors text-left cursor-pointer"
+            >
+              <span className="flex items-center space-x-2">
+                <Download className="w-3.5 h-3.5 text-slate-400" />
+                <span>Export Buffer to .log</span>
+              </span>
+              <kbd className="text-[10px] text-slate-500 font-mono">.log</kbd>
             </button>
 
             <div className="h-[1px] bg-slate-800 my-1 mx-1.5" />

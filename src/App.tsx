@@ -3,6 +3,7 @@ import { TitleBar } from './components/layout/TitleBar';
 import { Sidebar } from './components/layout/Sidebar';
 import { ContextualDrawer } from './components/layout/ContextualDrawer';
 import { SettingsModal } from './components/layout/SettingsModal';
+import { SettingsView } from './components/settings/SettingsView';
 import { CommandPalette } from './components/layout/CommandPalette';
 import { TerminalWorkspace } from './components/terminal/TerminalWorkspace';
 import { HostManager } from './components/vault/HostManager';
@@ -105,10 +106,10 @@ export const App: React.FC = () => {
         }
       }
 
-      // Ctrl+, : Settings Modal
+      // Ctrl+, : Dedicated Settings View
       if (e.ctrlKey && e.key === ',') {
         e.preventDefault();
-        setSettingsModalOpen(true);
+        useAppStore.getState().setCurrentView('settings');
       }
 
       // Ctrl+L: Launch Local Shell
@@ -313,6 +314,14 @@ export const App: React.FC = () => {
                   {currentView === 'snippets' && <SnippetManager />}
                   {currentView === 'net_tools' && <NetworkToolsView />}
                   {currentView === 'known_hosts' && <KnownHostManager />}
+                  {currentView === 'settings' && (
+                    <SettingsView
+                      onBack={() => {
+                        const tabs = useAppStore.getState().tabs;
+                        useAppStore.getState().setCurrentView(tabs.length > 0 ? 'terminals' : 'hosts');
+                      }}
+                    />
+                  )}
                 </>
               )}
             </>

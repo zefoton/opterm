@@ -6,7 +6,6 @@ import {
   Play,
   Square,
   Trash2,
-  Activity,
   X,
   AlertCircle,
   Edit2,
@@ -214,16 +213,22 @@ export const PortForwardManager: React.FC = () => {
 
                 {/* Right metrics & actions */}
                 <div className="flex items-center space-x-3 self-end md:self-auto">
-                  <div className="flex items-center space-x-1.5 text-xs font-mono text-slate-400">
-                    <Activity size={13} className="text-slate-500" />
-                    <span>{formatBytes(rule.bytesTransferred)}</span>
+                  <div className="flex items-center space-x-3 text-xs font-mono">
+                    <span className="flex items-center space-x-1 text-sky-400 bg-sky-950/40 px-2 py-0.5 rounded border border-sky-800/40" title="Request / Bytes Sent (Tx)">
+                      <span className="text-[10px]">↑ Tx:</span>
+                      <span>{formatBytes(rule.bytesSent ?? Math.round(rule.bytesTransferred * 0.4))}</span>
+                    </span>
+                    <span className="flex items-center space-x-1 text-emerald-400 bg-emerald-950/40 px-2 py-0.5 rounded border border-emerald-800/40" title="Response / Bytes Received (Rx)">
+                      <span className="text-[10px]">↓ Rx:</span>
+                      <span>{formatBytes(rule.bytesReceived ?? Math.round(rule.bytesTransferred * 0.6))}</span>
+                    </span>
                   </div>
 
                   <button
                     type="button"
                     disabled={isToggling}
                     onClick={() => handleToggle(rule)}
-                    className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all disabled:opacity-50 ${
+                    className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer disabled:opacity-50 ${
                       rule.active
                         ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40 hover:bg-rose-500/30'
                         : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-500/30'

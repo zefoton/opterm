@@ -33,6 +33,75 @@ fn dirs_known_hosts_path() -> Option<PathBuf> {
     None
 }
 
+#[cfg(windows)]
+extern "system" {
+    fn LocalFree(hmem: *mut std::ffi::c_void) -> *mut std::ffi::c_void;
+}
+
+#[cfg(windows)]
+fn protect_dpapi(data: &[u8]) -> Option<Vec<u8>> {
+    use windows_sys::Win32::Security::Cryptography::{CryptProtectData, CRYPT_INTEGER_BLOB};
+    let mut data_in = CRYPT_INTEGER_BLOB {
+        cbData: data.len() as u32,
+        pbData: data.as_ptr() as *mut u8,
+    };
+    let mut data_out = CRYPT_INTEGER_BLOB {
+        cbData: 0,
+        pbData: std::ptr::null_mut(),
+    };
+    unsafe {
+        let success = CryptProtectData(
+            &mut data_in,
+            std::ptr::null(),
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            0,
+            &mut data_out,
+        );
+        if success != 0 && !data_out.pbData.is_null() {
+            let slice = std::slice::from_raw_parts(data_out.pbData, data_out.cbData as usize);
+            let result = slice.to_vec();
+            LocalFree(data_out.pbData as _);
+            Some(result)
+        } else {
+            None
+        }
+    }
+}
+
+#[cfg(windows)]
+fn unprotect_dpapi(data: &[u8]) -> Option<Vec<u8>> {
+    use windows_sys::Win32::Security::Cryptography::{CryptUnprotectData, CRYPT_INTEGER_BLOB};
+    let mut data_in = CRYPT_INTEGER_BLOB {
+        cbData: data.len() as u32,
+        pbData: data.as_ptr() as *mut u8,
+    };
+    let mut data_out = CRYPT_INTEGER_BLOB {
+        cbData: 0,
+        pbData: std::ptr::null_mut(),
+    };
+    unsafe {
+        let success = CryptUnprotectData(
+            &mut data_in,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            0,
+            &mut data_out,
+        );
+        if success != 0 && !data_out.pbData.is_null() {
+            let slice = std::slice::from_raw_parts(data_out.pbData, data_out.cbData as usize);
+            let result = slice.to_vec();
+            LocalFree(data_out.pbData as _);
+            Some(result)
+        } else {
+            None
+        }
+    }
+}
+
 pub struct VaultManager {
     #[allow(dead_code)]
     db_path: PathBuf,
@@ -45,9 +114,31 @@ impl VaultManager {
         let key_file = app_dir.join(".vault_mk");
         if key_file.exists() {
             if let Ok(bytes) = fs::read(&key_file) {
+                #[cfg(windows)]
+                {
+                    if bytes.starts_with(b"DPAPI:") {
+                        if let Some(decrypted) = unprotect_dpapi(&bytes[6..]) {
+                            if decrypted.len() == 32 {
+                                let mut k = [0u8; 32];
+                                k.copy_from_slice(&decrypted);
+                                return k;
+                            }
+                        }
+                    }
+                }
                 if bytes.len() == 32 {
                     let mut k = [0u8; 32];
                     k.copy_from_slice(&bytes);
+                    #[cfg(windows)]
+                    {
+                        // Upgrade legacy raw key file to DPAPI protected key file
+                        if let Some(protected) = protect_dpapi(&k) {
+                            let mut payload = Vec::with_capacity(6 + protected.len());
+                            payload.extend_from_slice(b"DPAPI:");
+                            payload.extend_from_slice(&protected);
+                            let _ = fs::write(&key_file, &payload);
+                        }
+                    }
                     return k;
                 }
             }
@@ -55,14 +146,17 @@ impl VaultManager {
 
         let mut key = [0u8; 32];
         rand::thread_rng().fill_bytes(&mut key);
-        let _ = fs::write(&key_file, &key);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = fs::set_permissions(&key_file, fs::Permissions::from_mode(0o600));
-        }
+
         #[cfg(windows)]
         {
+            if let Some(protected) = protect_dpapi(&key) {
+                let mut payload = Vec::with_capacity(6 + protected.len());
+                payload.extend_from_slice(b"DPAPI:");
+                payload.extend_from_slice(&protected);
+                let _ = fs::write(&key_file, &payload);
+            } else {
+                let _ = fs::write(&key_file, &key);
+            }
             use std::os::windows::process::CommandExt;
             let mut cmd = std::process::Command::new("icacls");
             cmd.creation_flags(0x08000000);
@@ -75,6 +169,14 @@ impl VaultManager {
                     .output();
             }
         }
+
+        #[cfg(unix)]
+        {
+            let _ = fs::write(&key_file, &key);
+            use std::os::unix::fs::PermissionsExt;
+            let _ = fs::set_permissions(&key_file, fs::Permissions::from_mode(0o600));
+        }
+
         key
     }
 

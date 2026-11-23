@@ -1,6 +1,6 @@
 # OpTerm — Terms of Service & Privacy Policy
 
-**Version:** 1.3.2 | **Effective:** 2026  
+**Version:** 1.0.1-no-sync | **Effective:** 2026  
 **Created & Engineered by:** Bezn Technologies  
 **Official Support:** `support@bezn.me`
 

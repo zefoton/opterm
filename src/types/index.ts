@@ -78,6 +78,8 @@ export interface PortForwardRule {
   active: boolean;
   status: 'stopped' | 'running' | 'error';
   bytesTransferred: number;
+  bytesSent?: number;
+  bytesReceived?: number;
 }
 
 export interface KnownHostItem {
@@ -291,4 +293,5 @@ export type AppView =
   | 'forwards'
   | 'snippets'
   | 'net_tools'
-  | 'known_hosts';
+  | 'known_hosts'
+  | 'settings';

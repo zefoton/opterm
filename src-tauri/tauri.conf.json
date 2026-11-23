@@ -29,7 +29,11 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis", "deb", "appimage"],
+    "targets": [
+      "nsis",
+      "deb",
+      "appimage"
+    ],
     "publisher": "Bezn Technologies",
     "copyright": "Copyright © 2026 Bezn Technologies. All rights reserved.",
     "icon": [
@@ -59,4 +63,3 @@
     }
   }
 }
-
