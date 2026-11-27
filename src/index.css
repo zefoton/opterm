@@ -32,9 +32,8 @@
     -webkit-user-select: text !important;
   }
 
-  /* Standardized terminal padding & viewport sizing so bottom line never clips */
+  /* Terminal canvas must fill 100% without internal padding so FitAddon calculates rows accurately without bottom-row clipping */
   .xterm {
-    padding: 4px 6px !important;
     box-sizing: border-box !important;
     height: 100% !important;
     width: 100% !important;

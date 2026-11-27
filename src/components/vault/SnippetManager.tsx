@@ -20,6 +20,7 @@ export const SnippetManager: React.FC = () => {
   const { snippets, saveSnippet, deleteSnippet, activePaneId, tabs, setCurrentView } =
     useAppStore();
 
+  const [deleteConfirmSnippetId, setDeleteConfirmSnippetId] = useState<string | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingSnippet, setEditingSnippet] = useState<SnippetItem | null>(null);
   const [formTitle, setFormTitle] = useState('');
@@ -240,7 +241,7 @@ export const SnippetManager: React.FC = () => {
 
                 <button
                   type="button"
-                  onClick={() => deleteSnippet(snip.id)}
+                  onClick={() => setDeleteConfirmSnippetId(snip.id)}
                   className="p-1.5 text-slate-400 hover:text-rose-400 rounded-lg hover:bg-slate-800 transition-colors"
                   title="Delete Snippet"
                 >
@@ -340,6 +341,37 @@ export const SnippetManager: React.FC = () => {
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* Delete Snippet Confirmation Modal */}
+      {deleteConfirmSnippetId && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4 shadow-2xl">
+            <h3 className="text-sm font-semibold text-white">Delete Snippet?</h3>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              Are you sure you want to delete this command snippet? This cannot be undone.
+            </p>
+            <div className="flex items-center justify-end space-x-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setDeleteConfirmSnippetId(null)}
+                className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded text-xs transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  deleteSnippet(deleteConfirmSnippetId);
+                  setDeleteConfirmSnippetId(null);
+                }}
+                className="px-3.5 py-1.5 bg-rose-600 hover:bg-rose-500 text-white font-medium rounded text-xs transition-colors shadow-sm cursor-pointer"
+              >
+                Delete Snippet
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

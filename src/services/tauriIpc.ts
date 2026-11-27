@@ -83,6 +83,20 @@ interface SimPty {
 const virtualPtys = new Map<string, SimPty>();
 
 export const TauriIpcService = {
+  // === System Shell & External Browser ===
+  async openExternalUrl(url: string): Promise<void> {
+    try {
+      if (isTauriEnv()) {
+        const { open } = await import('@tauri-apps/plugin-shell');
+        await open(url);
+        return;
+      }
+    } catch (e) {
+      console.warn('[TauriIpcService] plugin-shell open failed, falling back to window.open', e);
+    }
+    window.open(url, '_blank', 'noopener,noreferrer');
+  },
+
   // === Vault: Hosts ===
   async getHosts(): Promise<HostConfig[]> {
     if (isTauriEnv()) {

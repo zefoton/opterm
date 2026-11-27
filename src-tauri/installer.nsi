@@ -34,18 +34,18 @@ ${StrLoc}
 
 !define MANUFACTURER "Bezn Technologies"
 !define PRODUCTNAME "OpTerm"
-!define VERSION "1.0.1-no-sync"
-!define VERSIONWITHBUILD "1.0.1.0"
+!define VERSION "1.0.2-no-sync"
+!define VERSIONWITHBUILD "1.0.2.0"
 !define HOMEPAGE ""
 !define INSTALLMODE "currentUser"
-!define LICENSE "D:\0Nafiurohman-Disk\bezn\opterm\src-tauri\LICENSE.txt"
-!define INSTALLERICON "D:\0Nafiurohman-Disk\bezn\opterm\src-tauri\icons\icon.ico"
-!define SIDEBARIMAGE "D:\0Nafiurohman-Disk\bezn\opterm\src-tauri\icons\nsis-sidebar.bmp"
-!define HEADERIMAGE "D:\0Nafiurohman-Disk\bezn\opterm\src-tauri\icons\nsis-header.bmp"
-!define UNINSTALLERICON "D:\0Nafiurohman-Disk\bezn\opterm\src-tauri\icons\icon.ico"
-!define UNINSTALLERHEADERIMAGE "D:\0Nafiurohman-Disk\bezn\opterm\src-tauri\icons\nsis-header.bmp"
+!define LICENSE "D:\0Nafiurohman-Disk\bezn-tech\bezn-web\opterm\src-tauri\LICENSE.txt"
+!define INSTALLERICON "D:\0Nafiurohman-Disk\bezn-tech\bezn-web\opterm\src-tauri\icons\icon.ico"
+!define SIDEBARIMAGE "D:\0Nafiurohman-Disk\bezn-tech\bezn-web\opterm\src-tauri\icons\nsis-sidebar.bmp"
+!define HEADERIMAGE "D:\0Nafiurohman-Disk\bezn-tech\bezn-web\opterm\src-tauri\icons\nsis-header.bmp"
+!define UNINSTALLERICON "D:\0Nafiurohman-Disk\bezn-tech\bezn-web\opterm\src-tauri\icons\icon.ico"
+!define UNINSTALLERHEADERIMAGE "D:\0Nafiurohman-Disk\bezn-tech\bezn-web\opterm\src-tauri\icons\nsis-header.bmp"
 !define MAINBINARYNAME "opterm"
-!define MAINBINARYSRCPATH "D:\0Nafiurohman-Disk\bezn\opterm\src-tauri\target\release\opterm.exe"
+!define MAINBINARYSRCPATH "D:\0Nafiurohman-Disk\bezn-tech\bezn-web\opterm\src-tauri\target\release\opterm.exe"
 !define BUNDLEID "com.bezn.opterm"
 !define COPYRIGHT "Copyright © 2026 Bezn Technologies. All rights reserved."
 !define OUTFILE "nsis-output.exe"
@@ -88,7 +88,7 @@ VIAddVersionKey "LegalCopyright" "${COPYRIGHT}"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "CompanyName" "Bezn Technologies"
-VIAddVersionKey "OriginalFilename" "OpTerm_1.0.1-no-sync_x64-setup.exe"
+VIAddVersionKey "OriginalFilename" "OpTerm_1.0.2-no-sync_x64-setup.exe"
 VIAddVersionKey "InternalName" "OpTerm"
 VIAddVersionKey "LegalTrademarks" "Bezn Technologies"
 
@@ -500,7 +500,7 @@ FunctionEnd
 !insertmacro MUI_LANGUAGE "English"
 LangString choowHowToInstall 0 ""
 !insertmacro MUI_RESERVEFILE_LANGDLL
-  !include "D:\0Nafiurohman-Disk\bezn\opterm\src-tauri\target\release\nsis\x64\English.nsh"
+  !include "D:\0Nafiurohman-Disk\bezn-tech\bezn-web\opterm\src-tauri\target\release\nsis\x64\English.nsh"
 
 Function .onInit
   ${GetOptions} $CMDLINE "/P" $PassiveMode
@@ -686,7 +686,7 @@ Section Install
 
   ; Copy main executable and WebView2Loader.dll
   File "${MAINBINARYSRCPATH}"
-  File "D:\0Nafiurohman-Disk\bezn\opterm\src-tauri\target\release\WebView2Loader.dll"
+  File "D:\0Nafiurohman-Disk\bezn-tech\bezn-web\opterm\src-tauri\target\release\WebView2Loader.dll"
 
   ; Copy resources
 

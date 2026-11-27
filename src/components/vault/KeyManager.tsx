@@ -20,6 +20,7 @@ import { SshKeyItem } from '../../types';
 export const KeyManager: React.FC = () => {
   const { keys, saveKey, deleteKey, generateKey } = useAppStore();
 
+  const [deleteConfirmKeyId, setDeleteConfirmKeyId] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [showGenerateModal, setShowGenerateModal] = useState(false);
   const [genName, setGenName] = useState('');
@@ -314,7 +315,7 @@ export const KeyManager: React.FC = () => {
 
                   <button
                     type="button"
-                    onClick={() => deleteKey(key.id)}
+                    onClick={() => setDeleteConfirmKeyId(key.id)}
                     className="p-1.5 text-slate-400 hover:text-rose-400 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
                     title="Delete Key"
                   >
@@ -619,6 +620,37 @@ export const KeyManager: React.FC = () => {
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* Delete Key Confirmation Modal */}
+      {deleteConfirmKeyId && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4 shadow-2xl">
+            <h3 className="text-sm font-semibold text-white">Delete SSH Key?</h3>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              Are you sure you want to delete this SSH key from your vault? Servers configured to use this key will no longer be able to authenticate.
+            </p>
+            <div className="flex items-center justify-end space-x-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setDeleteConfirmKeyId(null)}
+                className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded text-xs transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  deleteKey(deleteConfirmKeyId);
+                  setDeleteConfirmKeyId(null);
+                }}
+                className="px-3.5 py-1.5 bg-rose-600 hover:bg-rose-500 text-white font-medium rounded text-xs transition-colors shadow-sm cursor-pointer"
+              >
+                Delete Key
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

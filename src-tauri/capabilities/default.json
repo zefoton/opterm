@@ -21,6 +21,7 @@
     "core:window:allow-set-focus",
     "core:event:default",
     "core:path:default",
-    "shell:default"
+    "shell:default",
+    "shell:allow-open"
   ]
 }

@@ -1,6 +1,6 @@
 ================================================================================
 OPTERM - TERMS OF SERVICE & PRIVACY POLICY / KETENTUAN LAYANAN & KEBIJAKAN PRIVASI
-Version: 1.0.1-no-sync | Effective: 2026
+Version: 1.0.2-no-sync | Effective: 2026
 Created & Engineered by: Bezn Technologies
 Official Support: support@bezn.me
 ================================================================================

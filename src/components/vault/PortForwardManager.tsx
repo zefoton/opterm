@@ -21,6 +21,7 @@ import { ServerSelectDropdown } from '../common/ServerSelectDropdown';
 export const PortForwardManager: React.FC = () => {
   const { forwards, hosts, saveForward, toggleForward, deleteForward } = useAppStore();
 
+  const [deleteConfirmRuleId, setDeleteConfirmRuleId] = useState<string | null>(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [editingRule, setEditingRule] = useState<PortForwardRule | null>(null);
   const [formName, setFormName] = useState('');
@@ -255,7 +256,7 @@ export const PortForwardManager: React.FC = () => {
 
                   <button
                     type="button"
-                    onClick={() => deleteForward(rule.id)}
+                    onClick={() => setDeleteConfirmRuleId(rule.id)}
                     className="p-1.5 text-slate-500 hover:text-rose-400 transition-colors rounded-lg hover:bg-slate-800 cursor-pointer"
                     title="Delete Rule"
                   >
@@ -538,6 +539,37 @@ export const PortForwardManager: React.FC = () => {
           </form>
         </div>
       </div>
+      )}
+
+      {/* Delete Port Forward Rule Confirmation Modal */}
+      {deleteConfirmRuleId && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4 shadow-2xl">
+            <h3 className="text-sm font-semibold text-white">Delete Port Forward Rule?</h3>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              Are you sure you want to delete this forwarding rule? Active tunnels using this rule will be terminated.
+            </p>
+            <div className="flex items-center justify-end space-x-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setDeleteConfirmRuleId(null)}
+                className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded text-xs transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  deleteForward(deleteConfirmRuleId);
+                  setDeleteConfirmRuleId(null);
+                }}
+                className="px-3.5 py-1.5 bg-rose-600 hover:bg-rose-500 text-white font-medium rounded text-xs transition-colors shadow-sm cursor-pointer"
+              >
+                Delete Rule
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

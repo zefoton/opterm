@@ -202,6 +202,12 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
       cursorStyle: settings.cursorStyle || 'block',
       cursorBlink: settings.cursorBlink ?? true,
       scrollback: Math.min(Math.max(settings.scrollbackLimit || 5000, 100), 100000),
+      scrollOnUserInput: true,
+      smoothScrollDuration: 0,
+      windowsPty: {
+        backend: 'conpty',
+        buildNumber: 19041,
+      },
       allowProposedApi: true,
       convertEol: false,
       customGlyphs: true,
@@ -215,6 +221,66 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
     const searchAddon = new SearchAddon();
     term.loadAddon(searchAddon);
     searchAddonRef.current = searchAddon;
+
+    // Register Link Provider: Ctrl+Click or Cmd+Click to open URL in default browser
+    term.registerLinkProvider({
+      provideLinks(bufferLineNumber, callback) {
+        const line = term.buffer.active.getLine(bufferLineNumber - 1);
+        if (!line) {
+          callback(undefined);
+          return;
+        }
+        const text = line.translateToString(true);
+        // Match standard web URLs, ip:port, and localhost links
+        const urlRegex = /(?:https?:\/\/|localhost:|\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}:)[^\s<>"'`)\]}]+/gi;
+        const matches: Array<{
+          startIndex: number;
+          length: number;
+          url: string;
+        }> = [];
+
+        let match: RegExpExecArray | null;
+        while ((match = urlRegex.exec(text)) !== null) {
+          const rawUrl = match[0];
+          const cleanUrl = rawUrl.replace(/[.,;:!?]+$/, '');
+          const targetUrl = /^https?:\/\//i.test(cleanUrl) ? cleanUrl : `http://${cleanUrl}`;
+          matches.push({
+            startIndex: match.index + 1,
+            length: cleanUrl.length,
+            url: targetUrl,
+          });
+        }
+
+        if (matches.length === 0) {
+          callback(undefined);
+          return;
+        }
+
+        const links = matches.map((m) => ({
+          range: {
+            start: { x: m.startIndex, y: bufferLineNumber },
+            end: { x: m.startIndex + m.length - 1, y: bufferLineNumber },
+          },
+          text: m.url,
+          activate(event: MouseEvent, text: string) {
+            // Require Ctrl or Meta key to open external URL (standard terminal behavior)
+            if (event.ctrlKey || event.metaKey) {
+              TauriIpcService.openExternalUrl(text).catch(() => {});
+            }
+          },
+          hover(event: MouseEvent) {
+            if (event.ctrlKey || event.metaKey) {
+              term.element?.style.setProperty('cursor', 'pointer');
+            }
+          },
+          leave() {
+            term.element?.style.removeProperty('cursor');
+          },
+        }));
+
+        callback(links);
+      },
+    });
 
     term.open(containerRef.current);
 
