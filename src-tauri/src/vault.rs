@@ -233,7 +233,7 @@ impl VaultManager {
             .unwrap_or_else(|_| {
                 #[cfg(target_os = "android")]
                 {
-                    PathBuf::from("/data/data/com.bezn.opterm.mobile/files")
+                    PathBuf::from("/data/data/com.zefoton.labs.opterm.mobile/files")
                 }
                 #[cfg(not(target_os = "android"))]
                 {
@@ -241,6 +241,10 @@ impl VaultManager {
                 }
             });
 
+        Self::new_in_dir(app_dir)
+    }
+
+    pub fn new_in_dir(app_dir: PathBuf) -> Result<Self> {
         let _ = fs::create_dir_all(&app_dir);
 
         let db_path = app_dir.join(DB_FILENAME);
@@ -431,6 +435,11 @@ impl VaultManager {
 
         // Column migration for os_distro in case old db doesn't have it
         let _ = conn.execute("ALTER TABLE hosts ADD COLUMN os_distro TEXT", []);
+        // Column migrations for port_forwards RX/TX byte counters
+        let _ = conn.execute("ALTER TABLE port_forwards ADD COLUMN bytes_sent INTEGER NOT NULL DEFAULT 0", []);
+        let _ = conn.execute("ALTER TABLE port_forwards ADD COLUMN bytes_received INTEGER NOT NULL DEFAULT 0", []);
+        // Ensure no stale running tunnels remain after an ungraceful close or kill
+        let _ = conn.execute("UPDATE port_forwards SET active = 0, status = 'stopped'", []);
 
         // Ensure default settings exist if not already stored
         let settings_count: i64 = conn
@@ -497,7 +506,7 @@ impl VaultManager {
         let conn = self.conn.lock().await;
         let mut stmt = match conn.prepare(
             "SELECT id, name, hostname, port, username, auth_type, password, private_key_id, passphrase,
-                    group_id, group_name, tags, os_distro, startup_script, use_tmux, tmux_session_name, created_at, updated_at
+                    group_id, group_name, tags, os_distro, startup_script, created_at, updated_at
              FROM hosts ORDER BY created_at DESC",
         ) {
             Ok(s) => s,
@@ -518,10 +527,8 @@ impl VaultManager {
             let enc_tags_str: Option<String> = row.get(11)?;
             let enc_os_distro: Option<String> = row.get(12)?;
             let enc_startup: Option<String> = row.get(13)?;
-            let use_tmux_i: i64 = row.get(14)?;
-            let tmux_session_name: Option<String> = row.get(15)?;
-            let created_at: String = row.get(16)?;
-            let updated_at: String = row.get(17)?;
+            let created_at: String = row.get(14)?;
+            let updated_at: String = row.get(15)?;
 
             let name = self.decrypt_field(&enc_name);
             let hostname = self.decrypt_field(&enc_hostname);
@@ -549,8 +556,6 @@ impl VaultManager {
                 tags,
                 os_distro,
                 startup_script,
-                use_tmux: use_tmux_i != 0,
-                tmux_session_name,
                 created_at,
                 updated_at,
             })
@@ -565,7 +570,6 @@ impl VaultManager {
     pub async fn save_host(&self, host: HostConfig) -> Result<()> {
         let conn = self.conn.lock().await;
         let tags_str = host.tags.as_ref().map(|t| serde_json::to_string(t).unwrap_or_default());
-        let use_tmux_i: i64 = if host.use_tmux { 1 } else { 0 };
 
         let enc_name = self.encrypt_field(&host.name);
         let enc_hostname = self.encrypt_field(&host.hostname);
@@ -580,8 +584,8 @@ impl VaultManager {
         conn.execute(
             "INSERT OR REPLACE INTO hosts (
                 id, name, hostname, port, username, auth_type, password, private_key_id, passphrase,
-                group_id, group_name, tags, os_distro, startup_script, use_tmux, tmux_session_name, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                group_id, group_name, tags, os_distro, startup_script, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             params![
                 host.id,
                 enc_name,
@@ -597,8 +601,6 @@ impl VaultManager {
                 enc_tags,
                 enc_os_distro,
                 enc_startup,
-                use_tmux_i,
-                host.tmux_session_name,
                 host.created_at,
                 host.updated_at,
             ],
@@ -831,7 +833,7 @@ impl VaultManager {
     pub async fn get_port_forwards(&self) -> Vec<PortForwardRule> {
         let conn = self.conn.lock().await;
         let mut stmt = match conn.prepare(
-            "SELECT id, name, host_id, forward_type, local_port, remote_host, remote_port, active, status, bytes_transferred FROM port_forwards",
+            "SELECT id, name, host_id, forward_type, local_port, remote_host, remote_port, active, status, bytes_transferred, bytes_sent, bytes_received FROM port_forwards",
         ) {
             Ok(s) => s,
             Err(_) => return Vec::new(),
@@ -842,6 +844,8 @@ impl VaultManager {
             let r_port: i64 = row.get(6)?;
             let act: i64 = row.get(7)?;
             let bytes: i64 = row.get(9)?;
+            let sent: i64 = row.get(10).unwrap_or(0);
+            let recv: i64 = row.get(11).unwrap_or(0);
 
             Ok(PortForwardRule {
                 id: row.get(0)?,
@@ -854,6 +858,8 @@ impl VaultManager {
                 active: act != 0,
                 status: row.get(8)?,
                 bytes_transferred: bytes as u64,
+                bytes_sent: sent as u64,
+                bytes_received: recv as u64,
             })
         });
 
@@ -866,11 +872,12 @@ impl VaultManager {
     pub async fn save_port_forward(&self, rule: PortForwardRule) -> Result<()> {
         let conn = self.conn.lock().await;
         let act: i64 = if rule.active { 1 } else { 0 };
+        let total = rule.bytes_sent.saturating_add(rule.bytes_received).max(rule.bytes_transferred);
 
         conn.execute(
             "INSERT OR REPLACE INTO port_forwards (
-                id, name, host_id, forward_type, local_port, remote_host, remote_port, active, status, bytes_transferred
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                id, name, host_id, forward_type, local_port, remote_host, remote_port, active, status, bytes_transferred, bytes_sent, bytes_received
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             params![
                 rule.id,
                 rule.name,
@@ -881,7 +888,9 @@ impl VaultManager {
                 rule.remote_port as i64,
                 act,
                 rule.status,
-                rule.bytes_transferred as i64,
+                total as i64,
+                rule.bytes_sent as i64,
+                rule.bytes_received as i64,
             ],
         )?;
         Ok(())
@@ -900,6 +909,25 @@ impl VaultManager {
         conn.execute(
             "UPDATE port_forwards SET active = ?, status = ? WHERE id = ?",
             params![act, status, id],
+        )?;
+        Ok(())
+    }
+
+    pub async fn update_port_forward_bytes(&self, id: &str, bytes_sent: u64, bytes_received: u64) -> Result<()> {
+        let conn = self.conn.lock().await;
+        let total = bytes_sent.saturating_add(bytes_received);
+        conn.execute(
+            "UPDATE port_forwards SET bytes_sent = ?, bytes_received = ?, bytes_transferred = ? WHERE id = ?",
+            params![bytes_sent as i64, bytes_received as i64, total as i64, id],
+        )?;
+        Ok(())
+    }
+
+    pub async fn reset_all_port_forwards(&self) -> Result<()> {
+        let conn = self.conn.lock().await;
+        conn.execute(
+            "UPDATE port_forwards SET active = 0, status = 'stopped'",
+            [],
         )?;
         Ok(())
     }
@@ -1031,8 +1059,8 @@ impl VaultManager {
         use rand::RngCore;
         use std::io::Write;
 
-        if passphrase.trim().len() < 4 {
-            anyhow::bail!("Passphrase must be at least 4 characters long.");
+        if passphrase.trim().len() < 8 {
+            anyhow::bail!("Passphrase must be at least 8 characters long.");
         }
 
         #[derive(serde::Serialize)]
@@ -1062,7 +1090,7 @@ impl VaultManager {
             settings: self.get_settings().await,
         };
 
-        let plaintext = serde_json::to_vec(&bundle)?;
+        let mut plaintext = serde_json::to_vec(&bundle)?;
 
         let mut salt = [0u8; 16];
         let mut nonce_bytes = [0u8; 12];
@@ -1070,16 +1098,27 @@ impl VaultManager {
         rand::thread_rng().fill_bytes(&mut nonce_bytes);
 
         let mut key_bytes = [0u8; 32];
-        Argon2::default()
-            .hash_password_into(passphrase.as_bytes(), &salt, &mut key_bytes)
-            .map_err(|e| anyhow::anyhow!("Argon2 key derivation failed: {}", e))?;
+        let kdf_res = Argon2::default()
+            .hash_password_into(passphrase.as_bytes(), &salt, &mut key_bytes);
+        if let Err(e) = kdf_res {
+            plaintext.zeroize();
+            key_bytes.zeroize();
+            anyhow::bail!("Argon2 key derivation failed: {}", e);
+        }
 
-        let cipher = Aes256Gcm::new_from_slice(&key_bytes)
-            .map_err(|e| anyhow::anyhow!("Cipher init failed: {}", e))?;
+        let cipher = match Aes256Gcm::new_from_slice(&key_bytes) {
+            Ok(c) => c,
+            Err(e) => {
+                plaintext.zeroize();
+                key_bytes.zeroize();
+                anyhow::bail!("Cipher init failed: {}", e);
+            }
+        };
         let nonce = Nonce::from_slice(&nonce_bytes);
-        let ciphertext = cipher
-            .encrypt(nonce, plaintext.as_ref())
-            .map_err(|e| anyhow::anyhow!("Encryption failed: {}", e))?;
+        let ciphertext_res = cipher.encrypt(nonce, plaintext.as_ref());
+        plaintext.zeroize();
+        key_bytes.zeroize();
+        let ciphertext = ciphertext_res.map_err(|e| anyhow::anyhow!("Encryption failed: {}", e))?;
 
         // Payload format: "OPTBK1" (6B) || salt (16B) || nonce (12B) || ciphertext
         let mut enc_payload = Vec::with_capacity(6 + 16 + 12 + ciphertext.len());
@@ -1145,13 +1184,17 @@ impl VaultManager {
         let gz_decoder = GzDecoder::new(archive_bytes.as_slice());
         let mut tar_archive = tar::Archive::new(gz_decoder);
 
+        const MAX_BACKUP_PAYLOAD_BYTES: u64 = 64 * 1024 * 1024;
         let mut enc_payload: Option<Vec<u8>> = None;
         for entry_res in tar_archive.entries()? {
-            let mut entry = entry_res?;
+            let entry = entry_res?;
             let path = entry.path()?.to_string_lossy().to_string();
             if path.ends_with("opterm_vault.enc") {
                 let mut buf = Vec::new();
-                entry.read_to_end(&mut buf)?;
+                entry.take(MAX_BACKUP_PAYLOAD_BYTES + 1).read_to_end(&mut buf)?;
+                if buf.len() as u64 > MAX_BACKUP_PAYLOAD_BYTES {
+                    anyhow::bail!("Backup payload exceeds maximum allowed size (64 MB).");
+                }
                 enc_payload = Some(buf);
                 break;
             }
@@ -1170,53 +1213,217 @@ impl VaultManager {
         let ciphertext = &payload[34..];
 
         let mut key_bytes = [0u8; 32];
-        Argon2::default()
+        if let Err(e) = Argon2::default()
             .hash_password_into(passphrase.as_bytes(), salt, &mut key_bytes)
-            .map_err(|e| anyhow::anyhow!("Argon2 key derivation failed: {}", e))?;
+        {
+            key_bytes.zeroize();
+            anyhow::bail!("Argon2 key derivation failed: {}", e);
+        }
 
-        let cipher = Aes256Gcm::new_from_slice(&key_bytes)
-            .map_err(|e| anyhow::anyhow!("Cipher init failed: {}", e))?;
+        let cipher = match Aes256Gcm::new_from_slice(&key_bytes) {
+            Ok(c) => c,
+            Err(e) => {
+                key_bytes.zeroize();
+                anyhow::bail!("Cipher init failed: {}", e);
+            }
+        };
         let nonce = Nonce::from_slice(nonce_bytes);
-        let plaintext = cipher
-            .decrypt(nonce, ciphertext)
+        let decrypt_res = cipher.decrypt(nonce, ciphertext);
+        key_bytes.zeroize();
+        let mut plaintext = decrypt_res
             .map_err(|_| anyhow::anyhow!("Decryption failed: Invalid passphrase or corrupted archive."))?;
 
-        let bundle: VaultBackupBundle = serde_json::from_slice(&plaintext)?;
+        let bundle_res: std::result::Result<VaultBackupBundle, _> = serde_json::from_slice(&plaintext);
+        plaintext.zeroize();
+        let bundle = bundle_res?;
 
-        let mut count = 0usize;
-        for g in bundle.groups {
-            self.save_group(g).await?;
-            count += 1;
-        }
-        for k in bundle.ssh_keys {
-            self.save_ssh_key(k).await?;
-            count += 1;
-        }
-        for h in bundle.hosts {
-            self.save_host(h).await?;
-            count += 1;
-        }
-        for s in bundle.snippets {
-            self.save_snippet(s).await?;
-            count += 1;
-        }
-        for w in bundle.workspaces {
-            self.save_workspace(w).await?;
-            count += 1;
-        }
-        for kh in bundle.known_hosts {
-            self.save_known_host(kh).await?;
-            count += 1;
-        }
-        for f in bundle.forwards {
-            self.save_port_forward(f).await?;
-            count += 1;
-        }
-        if let Some(settings) = bundle.settings {
-            self.save_settings(settings).await?;
-            count += 1;
+        {
+            let conn = self.conn.lock().await;
+            conn.execute_batch("BEGIN IMMEDIATE;")?;
         }
 
-        Ok(count)
+        let import_res: Result<usize> = async {
+            let mut count = 0usize;
+            for g in bundle.groups {
+                self.save_group(g).await?;
+                count += 1;
+            }
+            for k in bundle.ssh_keys {
+                self.save_ssh_key(k).await?;
+                count += 1;
+            }
+            for h in bundle.hosts {
+                self.save_host(h).await?;
+                count += 1;
+            }
+            for s in bundle.snippets {
+                self.save_snippet(s).await?;
+                count += 1;
+            }
+            for w in bundle.workspaces {
+                self.save_workspace(w).await?;
+                count += 1;
+            }
+            for kh in bundle.known_hosts {
+                self.save_known_host(kh).await?;
+                count += 1;
+            }
+            for mut f in bundle.forwards {
+                f.active = false;
+                f.status = "stopped".to_string();
+                self.save_port_forward(f).await?;
+                count += 1;
+            }
+            if let Some(settings) = bundle.settings {
+                self.save_settings(settings).await?;
+                count += 1;
+            }
+            Ok(count)
+        }
+        .await;
+
+        match import_res {
+            Ok(count) => {
+                let conn = self.conn.lock().await;
+                conn.execute_batch("COMMIT;")?;
+                Ok(count)
+            }
+            Err(e) => {
+                let conn = self.conn.lock().await;
+                let _ = conn.execute_batch("ROLLBACK;");
+                Err(e)
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_vault_dir(label: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("opterm_test_{}_{}", label, uuid::Uuid::new_v4()));
+        let _ = fs::create_dir_all(&dir);
+        dir
+    }
+
+    #[tokio::test]
+    async fn test_backup_restore_roundtrip() {
+        let src_dir = temp_vault_dir("backup_src");
+        let dst_dir = temp_vault_dir("backup_dst");
+
+        let src = VaultManager::new_in_dir(src_dir.clone()).unwrap();
+
+        src.save_group(HostGroup {
+            id: "grp-1".into(),
+            name: "Production".into(),
+            description: None,
+            color: Some("#10b981".into()),
+        }).await.unwrap();
+
+        src.save_host(HostConfig {
+            id: "host-1".into(),
+            name: "Web Prod".into(),
+            hostname: "10.0.0.10".into(),
+            port: 2222,
+            username: "deploy".into(),
+            auth_type: "password".into(),
+            password: Some("super-secret-pw".into()),
+            private_key_id: None,
+            passphrase: None,
+            group_id: Some("grp-1".into()),
+            group: None,
+            tags: None,
+            os_distro: Some("ubuntu".into()),
+            startup_script: None,
+            created_at: "2026-01-01T00:00:00Z".into(),
+            updated_at: "2026-01-01T00:00:00Z".into(),
+        }).await.unwrap();
+
+        src.save_snippet(SnippetItem {
+            id: "snip-1".into(),
+            title: "Check Disk".into(),
+            command: "df -h".into(),
+            tags: vec!["ops".into()],
+            description: Some("Disk usage".into()),
+        }).await.unwrap();
+
+        src.save_port_forward(PortForwardRule {
+            id: "fwd-1".into(),
+            name: "PG Tunnel".into(),
+            host_id: "host-1".into(),
+            forward_type: "local".into(),
+            local_port: 5432,
+            remote_host: "127.0.0.1".into(),
+            remote_port: 5432,
+            active: true,
+            status: "running".into(),
+            bytes_transferred: 1024,
+            bytes_sent: 400,
+            bytes_received: 624,
+        }).await.unwrap();
+
+        let archive_b64 = src.export_encrypted_backup("StrongPassphrase!123").await.unwrap();
+        assert!(!archive_b64.is_empty());
+
+        // Short passphrase rejected
+        assert!(src.export_encrypted_backup("123").await.is_err());
+
+        let dst = VaultManager::new_in_dir(dst_dir.clone()).unwrap();
+
+        // Wrong passphrase rejected
+        assert!(dst.import_encrypted_backup(&archive_b64, "WrongPassphrase!").await.is_err());
+
+        // Valid restore
+        let imported = dst.import_encrypted_backup(&archive_b64, "StrongPassphrase!123").await.unwrap();
+        assert!(imported >= 4);
+
+        let hosts = dst.get_hosts().await;
+        assert_eq!(hosts.len(), 1);
+        assert_eq!(hosts[0].password.as_deref(), Some("super-secret-pw"));
+
+        let snippets = dst.get_snippets().await;
+        assert_eq!(snippets.len(), 1);
+        assert_eq!(snippets[0].command, "df -h");
+
+        let forwards = dst.get_port_forwards().await;
+        assert_eq!(forwards.len(), 1);
+        assert!(!forwards[0].active);
+        assert_eq!(forwards[0].status, "stopped");
+        assert_eq!(forwards[0].bytes_sent, 400);
+        assert_eq!(forwards[0].bytes_received, 624);
+
+        let _ = fs::remove_dir_all(&src_dir);
+        let _ = fs::remove_dir_all(&dst_dir);
+    }
+
+    #[tokio::test]
+    async fn test_port_forward_stale_reset_on_startup() {
+        let dir = temp_vault_dir("fwd_reset");
+        {
+            let v = VaultManager::new_in_dir(dir.clone()).unwrap();
+            v.save_port_forward(PortForwardRule {
+                id: "fwd-stale".into(),
+                name: "Stale".into(),
+                host_id: "h1".into(),
+                forward_type: "local".into(),
+                local_port: 8080,
+                remote_host: "127.0.0.1".into(),
+                remote_port: 80,
+                active: true,
+                status: "running".into(),
+                bytes_transferred: 0,
+                bytes_sent: 0,
+                bytes_received: 0,
+            }).await.unwrap();
+        }
+        // Re-opening vault simulates app restart after crash/kill
+        let v2 = VaultManager::new_in_dir(dir.clone()).unwrap();
+        let forwards = v2.get_port_forwards().await;
+        assert_eq!(forwards.len(), 1);
+        assert!(!forwards[0].active);
+        assert_eq!(forwards[0].status, "stopped");
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

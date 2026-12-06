@@ -26,7 +26,7 @@ export const useAiStore = create<AiState>((set, get) => ({
       id: 'welcome-msg',
       role: 'assistant',
       content:
-        '👋 Welcome to **OpTerm Assistant** (by Bezn Technologies).\n\n' +
+        '👋 Welcome to **OpTerm Assistant** (by Zefoton Technologies).\n\n' +
         'I have direct access to your active terminal buffer. Ask me for incident diagnosis, docker container management, network commands, or system health checks.',
       timestamp: new Date().toISOString(),
       actionCards: [

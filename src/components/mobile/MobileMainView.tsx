@@ -36,7 +36,7 @@ export const MobileMainView: React.FC<MobileMainViewProps> = ({ onSelectOption }
     forwards,
     openLocalTerminal,
     openDrawer,
-    setSettingsModalOpen,
+    setCurrentView,
   } = useAppStore();
 
   const options: MenuOption[] = [
@@ -107,14 +107,14 @@ export const MobileMainView: React.FC<MobileMainViewProps> = ({ onSelectOption }
               <h1 className="text-lg font-bold text-white tracking-wide">OpTerm</h1>
               <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-mono font-medium">Mobile</span>
             </div>
-            <p className="text-xs text-slate-400 mt-0.5">by Bezn Technologies</p>
+            <p className="text-xs text-slate-400 mt-0.5">by Zefoton Technologies</p>
           </div>
         </div>
 
         <div className="flex items-center space-x-1.5">
           <button
             type="button"
-            onClick={() => setSettingsModalOpen(true)}
+            onClick={() => setCurrentView('settings')}
             className="p-2.5 rounded-xl bg-slate-800/80 text-slate-300 hover:bg-slate-800 active:scale-95 transition-all border border-slate-700/60 cursor-pointer"
             title="Settings"
           >

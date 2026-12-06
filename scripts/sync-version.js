@@ -7,9 +7,6 @@
  * - src-tauri/tauri.conf.json
  * - src-tauri/Cargo.toml
  * - src-tauri/installer.nsi
- * - LICENSE.txt
- * - src-tauri/LICENSE.txt
- * - docs/TERMS_AND_PRIVACY.md
  */
 
 import fs from 'fs';
@@ -62,30 +59,7 @@ if (fs.existsSync(cargoTomlPath)) {
   console.log('  ✓ Updated src-tauri/Cargo.toml');
 }
 
-// 4. LICENSE.txt & src-tauri/LICENSE.txt
-const licensePaths = [
-  path.join(rootDir, 'LICENSE.txt'),
-  path.join(rootDir, 'src-tauri', 'LICENSE.txt'),
-];
-for (const lp of licensePaths) {
-  if (fs.existsSync(lp)) {
-    let licContent = fs.readFileSync(lp, 'utf8');
-    licContent = licContent.replace(/Version:\s*[^\s|]+\s*\|/g, `Version: ${rawVersion} |`);
-    fs.writeFileSync(lp, licContent);
-    console.log(`  ✓ Updated ${path.relative(rootDir, lp)}`);
-  }
-}
-
-// 5. docs/TERMS_AND_PRIVACY.md
-const docTermsPath = path.join(rootDir, 'docs', 'TERMS_AND_PRIVACY.md');
-if (fs.existsSync(docTermsPath)) {
-  let docContent = fs.readFileSync(docTermsPath, 'utf8');
-  docContent = docContent.replace(/\*\*Version:\*\*\s*[^\s|]+\s*\|/g, `**Version:** ${rawVersion} |`);
-  fs.writeFileSync(docTermsPath, docContent);
-  console.log('  ✓ Updated docs/TERMS_AND_PRIVACY.md');
-}
-
-// 6. src-tauri/installer.nsi
+// 4. src-tauri/installer.nsi
 const nsiPath = path.join(rootDir, 'src-tauri', 'installer.nsi');
 if (fs.existsSync(nsiPath)) {
   let nsiContent = fs.readFileSync(nsiPath, 'utf8');

@@ -20,7 +20,7 @@ fn main() {
     if std::env::var("WEBVIEW2_USER_DATA_FOLDER").is_err() {
         if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
             let default_eb = std::path::PathBuf::from(&local_app_data)
-                .join("com.bezn.opterm")
+                .join("com.zefoton.labs.opterm")
                 .join("EBWebView");
             let lock_file = default_eb.join("Default").join("LOCK");
             if lock_file.exists() {
@@ -30,7 +30,7 @@ fn main() {
                     .is_err();
                 if is_locked {
                     let fallback_eb = std::path::PathBuf::from(&local_app_data)
-                        .join("com.bezn.opterm")
+                        .join("com.zefoton.labs.opterm")
                         .join(format!("EBWebView_{}", std::process::id()));
                     let _ = std::fs::create_dir_all(&fallback_eb);
                     std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", fallback_eb);

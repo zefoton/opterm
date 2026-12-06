@@ -1,6 +1,6 @@
 # OpTerm Versioning Policy & Single Source of Truth
 
-Dokumentasi resmi pengelolaan versi aplikasi OpTerm oleh **Bezn Technologies**.
+Dokumentasi resmi pengelolaan versi aplikasi OpTerm oleh **Zefoton Technologies**.
 
 ---
 

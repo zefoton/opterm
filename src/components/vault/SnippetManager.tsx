@@ -21,7 +21,7 @@ export const SnippetManager: React.FC = () => {
     useAppStore();
 
   const [deleteConfirmSnippetId, setDeleteConfirmSnippetId] = useState<string | null>(null);
-  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [editingSnippet, setEditingSnippet] = useState<SnippetItem | null>(null);
   const [formTitle, setFormTitle] = useState('');
   const [formCommand, setFormCommand] = useState('');
@@ -36,7 +36,7 @@ export const SnippetManager: React.FC = () => {
     setFormCommand('');
     setFormTags('system, ops');
     setFormDesc('');
-    setIsModalOpen(true);
+    setIsSidebarOpen(true);
   };
 
   const handleOpenEdit = (snip: SnippetItem) => {
@@ -45,7 +45,7 @@ export const SnippetManager: React.FC = () => {
     setFormCommand(snip.command);
     setFormTags(snip.tags.join(', '));
     setFormDesc(snip.description || '');
-    setIsModalOpen(true);
+    setIsSidebarOpen(true);
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -62,7 +62,8 @@ export const SnippetManager: React.FC = () => {
     };
 
     await saveSnippet(snippet);
-    setIsModalOpen(false);
+    setEditingSnippet(null);
+    setIsSidebarOpen(false);
   };
 
   const pasteIntoActivePane = async (cmd: string) => {
@@ -120,7 +121,9 @@ export const SnippetManager: React.FC = () => {
   };
 
   return (
-    <div className="h-full w-full flex flex-col p-6 bg-slate-950 overflow-y-auto select-none">
+    <div className="flex-1 flex h-full w-full bg-slate-950 overflow-hidden select-none">
+      {/* Main Snippet List */}
+      <div className="flex-1 flex flex-col h-full p-6 overflow-y-auto">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-800">
         <div>
           <h1 className="text-xl font-bold text-white flex items-center space-x-2">
@@ -251,96 +254,108 @@ export const SnippetManager: React.FC = () => {
             </div>
           ))
         )}
+        </div>
       </div>
 
-      {/* Add / Edit Modal */}
-      {isModalOpen && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <form
-            onSubmit={handleSave}
-            className="w-full max-w-lg bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4 shadow-2xl"
-          >
-            <div className="flex items-center justify-between pb-2 border-b border-slate-800">
-              <h3 className="text-sm font-semibold text-white">
-                {editingSnippet ? 'Edit Command Snippet' : 'New Command Snippet'}
-              </h3>
+      {/* Right-Hand Rounded Sidebar for Add & Edit Snippet */}
+      {isSidebarOpen && (
+        <div className="p-1 pl-0 h-full shrink-0 flex">
+          <div className="w-96 bg-slate-900 border border-slate-800 rounded-[12px] flex flex-col h-full z-20 shrink-0 shadow-md text-slate-200 overflow-hidden animate-in slide-in-from-right-4 duration-150">
+            <div className="border-b border-slate-800 px-4 py-3 flex items-center justify-between bg-slate-950/80 shrink-0">
+              <div className="flex items-center space-x-2">
+                <Code2 className="w-4 h-4 text-emerald-400" />
+                <span className="text-xs font-bold text-white tracking-wide uppercase">
+                  {editingSnippet ? 'Edit Command Snippet' : 'New Command Snippet'}
+                </span>
+              </div>
               <button
                 type="button"
-                onClick={() => setIsModalOpen(false)}
-                className="p-1 text-slate-400 hover:text-slate-200"
+                onClick={() => {
+                  setIsSidebarOpen(false);
+                  setEditingSnippet(null);
+                }}
+                className="p-1 text-slate-400 hover:text-slate-200 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+                title="Close Sidebar"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div>
-              <label className="text-xs font-medium text-slate-300 block mb-1">Title</label>
-              <input
-                type="text"
-                required
-                value={formTitle}
-                onChange={(e) => setFormTitle(e.target.value)}
-                placeholder="e.g. Restart Production Nginx"
-                className="w-full bg-slate-950 border border-slate-700 rounded-md px-3 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500"
-              />
-            </div>
+            <form onSubmit={handleSave} className="flex-1 flex flex-col overflow-y-auto p-4 space-y-4">
+              <div>
+                <label className="text-xs font-medium text-slate-300 block mb-1">Title</label>
+                <input
+                  type="text"
+                  required
+                  value={formTitle}
+                  onChange={(e) => setFormTitle(e.target.value)}
+                  placeholder="e.g. Restart Production Nginx"
+                  className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
+                />
+              </div>
 
-            <div>
-              <label className="text-xs font-medium text-slate-300 block mb-1">
-                Shell Command / Script
-              </label>
-              <textarea
-                required
-                rows={4}
-                value={formCommand}
-                onChange={(e) => setFormCommand(e.target.value)}
-                placeholder="systemctl restart nginx && journalctl -u nginx -n 20 --no-pager"
-                className="w-full bg-slate-950 border border-slate-700 rounded-md p-2 text-xs text-emerald-400 font-mono focus:outline-none focus:border-emerald-500"
-              />
-            </div>
+              <div>
+                <label className="text-xs font-medium text-slate-300 block mb-1">
+                  Shell Command / Script
+                </label>
+                <textarea
+                  required
+                  rows={6}
+                  value={formCommand}
+                  onChange={(e) => setFormCommand(e.target.value)}
+                  placeholder="systemctl restart nginx && journalctl -u nginx -n 20 --no-pager"
+                  className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-xs text-emerald-400 font-mono focus:outline-none focus:border-emerald-500"
+                />
+              </div>
 
-            <div>
-              <label className="text-xs font-medium text-slate-300 block mb-1">
-                Tags (Comma-separated)
-              </label>
-              <input
-                type="text"
-                value={formTags}
-                onChange={(e) => setFormTags(e.target.value)}
-                placeholder="web, nginx, restart"
-                className="w-full bg-slate-950 border border-slate-700 rounded-md px-3 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500"
-              />
-            </div>
+              <div>
+                <label className="text-xs font-medium text-slate-300 block mb-1">
+                  Tags (Comma-separated)
+                </label>
+                <input
+                  type="text"
+                  value={formTags}
+                  onChange={(e) => setFormTags(e.target.value)}
+                  placeholder="web, nginx, restart"
+                  className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
+                />
+              </div>
 
-            <div>
-              <label className="text-xs font-medium text-slate-300 block mb-1">
-                Description (Optional)
-              </label>
-              <input
-                type="text"
-                value={formDesc}
-                onChange={(e) => setFormDesc(e.target.value)}
-                placeholder="Safe restart with log tailing"
-                className="w-full bg-slate-950 border border-slate-700 rounded-md px-3 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500"
-              />
-            </div>
+              <div>
+                <label className="text-xs font-medium text-slate-300 block mb-1">
+                  Description (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={formDesc}
+                  onChange={(e) => setFormDesc(e.target.value)}
+                  placeholder="Safe restart with log tailing"
+                  className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
+                />
+              </div>
 
-            <div className="flex items-center justify-end space-x-2 pt-2 border-t border-slate-800">
-              <button
-                type="button"
-                onClick={() => setIsModalOpen(false)}
-                className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded text-xs transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="px-3.5 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold rounded text-xs transition-colors shadow-sm"
-              >
-                Save Snippet
-              </button>
-            </div>
-          </form>
+              <div className="flex-1" />
+
+              <div className="flex items-center justify-end space-x-2 pt-3 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsSidebarOpen(false);
+                    setEditingSnippet(null);
+                  }}
+                  className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-xs transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold rounded-lg text-xs transition-colors shadow-sm cursor-pointer"
+                >
+                  Save Snippet
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
 

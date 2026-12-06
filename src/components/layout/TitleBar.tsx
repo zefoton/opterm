@@ -41,7 +41,6 @@ export const TitleBar: React.FC = () => {
     currentView,
     broadcastInput,
     setBroadcastInput,
-    updateInfo,
   } = useAppStore();
 
   const [isMaximized, setIsMaximized] = useState(false);
@@ -481,17 +480,10 @@ export const TitleBar: React.FC = () => {
           type="button"
           onClick={() => openSettingsTab()}
           className="relative p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/80 transition-colors cursor-pointer"
-          title={
-            updateInfo?.hasUpdate
-              ? `Update Available (v${updateInfo.latestVersion}) — Preferences (Ctrl+,)`
-              : 'Preferences & Settings (Ctrl+,)'
-          }
+          title="Preferences & Settings (Ctrl+,)"
           aria-label="Preferences & Settings"
         >
           <Settings className="w-3.5 h-3.5" />
-          {updateInfo?.hasUpdate && (
-            <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-emerald-400 ring-2 ring-slate-950 animate-pulse" />
-          )}
         </button>
 
         {/* 4. Thin Vertical Divider */}

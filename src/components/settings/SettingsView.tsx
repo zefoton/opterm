@@ -34,8 +34,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onBack }) => {
   const {
     settings,
     saveSettings,
-    isCheckingUpdate,
-    checkForUpdates,
     reloadAllVaultData,
     setCurrentView,
     tabs,
@@ -300,11 +298,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onBack }) => {
     try {
       const buffer = await restoreFile.arrayBuffer();
       const bytes = new Uint8Array(buffer);
-      let binary = '';
-      for (let i = 0; i < bytes.byteLength; i++) {
-        binary += String.fromCharCode(bytes[i]);
+      const chunks: string[] = [];
+      const CHUNK_SIZE = 8192;
+      for (let i = 0; i < bytes.byteLength; i += CHUNK_SIZE) {
+        chunks.push(String.fromCharCode(...bytes.subarray(i, i + CHUNK_SIZE)));
       }
-      const b64 = btoa(binary);
+      const b64 = btoa(chunks.join(''));
       const count = await TauriIpcService.importEncryptedBackup(b64, restorePassphrase);
       await reloadAllVaultData();
 
@@ -420,7 +419,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onBack }) => {
 
         {/* Bottom Footer Info */}
         <div className="p-4 border-t border-slate-800/80 space-y-1 text-center">
-          <p className="text-[11px] font-semibold text-slate-300">OpTerm by Bezn</p>
+          <p className="text-[11px] font-semibold text-slate-300">OpTerm by Zefoton</p>
           <p className="text-[10px] font-mono text-emerald-400">v{currentAppVersion}</p>
         </div>
       </div>
@@ -733,7 +732,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onBack }) => {
               <div className="p-4 rounded-xl border border-slate-800 bg-slate-900/40 space-y-3">
                 <div className="flex items-center space-x-2 text-xs font-semibold text-white">
                   <Download className="w-4 h-4 text-emerald-400" />
-                  <span>Export & Encrypt Vault Backup (.opbackup)</span>
+                  <span>Export &amp; Encrypt Vault Backup (.tar.gz)</span>
                 </div>
                 <p className="text-[11px] text-slate-400 leading-relaxed">
                   Export all servers, SSH keys, port forwards, and settings into a single password-protected file
@@ -775,14 +774,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onBack }) => {
                   <span>Restore Vault from Backup</span>
                 </div>
                 <p className="text-[11px] text-slate-400 leading-relaxed">
-                  Import and merge or overwrite your local SQLite vault from an existing `.opbackup` file.
+                  Import and merge or overwrite your local SQLite vault from an existing `.tar.gz` backup file.
                 </p>
 
                 <form onSubmit={handleRestoreBackup} className="space-y-3 pt-1">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     <input
                       type="file"
-                      accept=".opbackup"
+                      accept=".tar.gz,.gz,.opbackup"
                       onChange={(e) => setRestoreFile(e.target.files?.[0] || null)}
                       className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-slate-400 file:mr-2 file:py-1 file:px-2 file:rounded-md file:border-0 file:text-[11px] file:bg-slate-800 file:text-slate-200"
                     />
@@ -850,10 +849,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onBack }) => {
               <div className="flex items-center space-x-4 p-4 rounded-xl border border-slate-800 bg-slate-900/40">
                 <img src={logoImg} alt="OpTerm Logo" className="w-14 h-14 object-contain" />
                 <div>
-                  <h3 className="text-base font-bold text-white tracking-tight">OpTerm by Bezn</h3>
+                  <h3 className="text-base font-bold text-white tracking-tight">OpTerm by Zefoton</h3>
                   <p className="text-xs font-mono text-emerald-400 mt-0.5">Version {currentAppVersion}</p>
                   <p className="text-xs text-slate-400 mt-1">
-                    The Modern SSH Client for Simple Operations. Engineered by Bezn Technologies.
+                    The Modern SSH Client for Simple Operations. Engineered by Zefoton Technologies.
                   </p>
                 </div>
               </div>
@@ -864,20 +863,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onBack }) => {
                   hardware-accelerated WebGL rendering.
                 </p>
                 <p>
-                  Zero Telemetry &bull; Zero Cloud Key Storage &bull; Local-First Architecture.
+                  Zero Telemetry &bull; Zero Cloud Key Storage &bull; Offline Local-First Architecture.
                 </p>
-              </div>
-
-              <div className="pt-2 border-t border-slate-800/80 flex items-center space-x-4">
-                <button
-                  type="button"
-                  onClick={() => checkForUpdates()}
-                  disabled={isCheckingUpdate}
-                  className="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold transition-colors flex items-center space-x-1.5 cursor-pointer"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${isCheckingUpdate ? 'animate-spin' : ''}`} />
-                  <span>{isCheckingUpdate ? 'Checking Updates...' : 'Check for Updates'}</span>
-                </button>
+                <p className="font-mono text-slate-300">
+                  Official Support: support@zefoton.com
+                </p>
               </div>
             </div>
           )}

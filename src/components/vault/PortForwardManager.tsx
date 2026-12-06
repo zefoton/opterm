@@ -217,11 +217,11 @@ export const PortForwardManager: React.FC = () => {
                   <div className="flex items-center space-x-3 text-xs font-mono">
                     <span className="flex items-center space-x-1 text-sky-400 bg-sky-950/40 px-2 py-0.5 rounded border border-sky-800/40" title="Request / Bytes Sent (Tx)">
                       <span className="text-[10px]">↑ Tx:</span>
-                      <span>{formatBytes(rule.bytesSent ?? Math.round(rule.bytesTransferred * 0.4))}</span>
+                      <span>{formatBytes(rule.bytesSent ?? 0)}</span>
                     </span>
                     <span className="flex items-center space-x-1 text-emerald-400 bg-emerald-950/40 px-2 py-0.5 rounded border border-emerald-800/40" title="Response / Bytes Received (Rx)">
                       <span className="text-[10px]">↓ Rx:</span>
-                      <span>{formatBytes(rule.bytesReceived ?? Math.round(rule.bytesTransferred * 0.6))}</span>
+                      <span>{formatBytes(rule.bytesReceived ?? 0)}</span>
                     </span>
                   </div>
 

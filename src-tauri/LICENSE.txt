@@ -1,8 +1,8 @@
 ================================================================================
 OPTERM - TERMS OF SERVICE & PRIVACY POLICY / KETENTUAN LAYANAN & KEBIJAKAN PRIVASI
-Version: 1.0.2-no-sync | Effective: 2026
-Created & Engineered by: Bezn Technologies
-Official Support: support@bezn.me
+Effective: 2026
+Created & Engineered by: Zefoton Technologies
+Official Support: support@zefoton.com
 ================================================================================
 
 PENGANTAR / INTRODUCTION:
@@ -15,9 +15,9 @@ Tunduk pada Hukum Republik Indonesia (UU ITE No. 11/2008 jo UU No. 1/2024)
 ================================================================================
 
 PASAL 1 — KEPEMILIKAN HAK CIPTA & KEKAYAAN INTELEKTUAL
-1.1. Seluruh hak cipta, merek dagang, rahasia dagang, paten, kode sumber (source code), arsitektur biner, desain antarmuka, aset grafis, dan hak kekayaan intelektual lainnya atas Aplikasi OpTerm diciptakan, dimiliki, dan direkayasa secara mutlak oleh Bezn Technologies ("Kreator").
+1.1. Seluruh hak cipta, merek dagang, rahasia dagang, paten, kode sumber (source code), arsitektur biner, desain antarmuka, aset grafis, dan hak kekayaan intelektual lainnya atas Aplikasi OpTerm diciptakan, dimiliki, dan direkayasa secara mutlak oleh Zefoton Technologies ("Kreator").
 1.2. Pengguna hanya diberikan lisensi terbatas, non-eksklusif, tidak dapat dialihkan, dan dapat dibatalkan sewaktu-waktu untuk menggunakan Aplikasi semata-mata untuk keperluan operasional terminal pribadi maupun komersial yang sah sesuai ketentuan hukum yang berlaku.
-1.3. Pernyataan atribusi "Created & Engineered by Bezn Technologies" bersifat permanen dan tidak dapat diubah atau dihapus dari metadata, kode sumber, maupun antarmuka Aplikasi.
+1.3. Pernyataan atribusi "Created & Engineered by Zefoton Technologies" bersifat permanen dan tidak dapat diubah atau dihapus dari metadata, kode sumber, maupun antarmuka Aplikasi.
 
 PASAL 2 — LISENSI PENGGUNAAN & BATASAN HUKUM (UU ITE)
 2.1. Larangan Peretasan & Akses Ilegal:
@@ -33,11 +33,11 @@ PASAL 3 — ARSITEKTUR ZERO-KNOWLEDGE & TANGGUNG JAWAB PENGGUNA
 3.1. Sifat Lokal (Local-First):
 OpTerm beroperasi secara independen tanpa server pusat (zero-knowledge local vault). Seluruh data server, kredensial SSH, kata sandi, passphrase, dan kunci privat (private keys) disimpan dan dienkripsi secara lokal di perangkat keras pengguna.
 3.2. Tanggung Jawab Keamanan Perangkat:
-Pengguna bertanggung jawab penuh atas keamanan fisik dan logis perangkat komputer yang digunakan untuk menjalankan Aplikasi, termasuk menjaga kerahasiaan master password dan backup database vault lokal. Bezn Technologies tidak memiliki akses apa pun terhadap data kredensial Anda dan tidak bertanggung jawab atas kebocoran yang disebabkan oleh kelalaian pengguna atau malware di perangkat pengguna.
+Pengguna bertanggung jawab penuh atas keamanan fisik dan logis perangkat komputer yang digunakan untuk menjalankan Aplikasi, termasuk menjaga kerahasiaan master password dan backup database vault lokal. Zefoton Technologies tidak memiliki akses apa pun terhadap data kredensial Anda dan tidak bertanggung jawab atas kebocoran yang disebabkan oleh kelalaian pengguna atau malware di perangkat pengguna.
 
 PASAL 4 — BATASAN TANGGUNG JAWAB (DISCLAIMER OF WARRANTIES)
 4.1. Aplikasi OpTerm disediakan berdasarkan prinsip "SEBAGAIMANA ADANYA" (AS-IS) dan "SEBAGAIMANA TERSEDIA" (AS-AVAILABLE) tanpa jaminan apa pun, baik tersurat maupun tersirat.
-4.2. Bezn Technologies tidak bertanggung jawab atas kerugian langsung, tidak langsung, insidental, atau konsekuensial (termasuk namun tidak terbatas pada kehilangan data server, gangguan layanan infrastruktur, atau kegagalan bisnis) yang timbul akibat penggunaan atau ketidakmampuan menggunakan Aplikasi ini.
+4.2. Zefoton Technologies tidak bertanggung jawab atas kerugian langsung, tidak langsung, insidental, atau konsekuensial (termasuk namun tidak terbatas pada kehilangan data server, gangguan layanan infrastruktur, atau kegagalan bisnis) yang timbul akibat penggunaan atau ketidakmampuan menggunakan Aplikasi ini.
 
 PASAL 5 — HUKUM YANG BERLAKU & PENYELESAIAN SENGKETA
 5.1. Ketentuan ini diatur dan ditafsirkan sepenuhnya berdasarkan hukum Negara Kesatuan Republik Indonesia.
@@ -51,7 +51,7 @@ Tunduk pada Undang-Undang Republik Indonesia Nomor 27 Tahun 2022 (UU PDP)
 
 1. PRINSIP UTAMA: ZERO-TELEMETRY & ZERO-KNOWLEDGE
 1.1. Tanpa Pelacakan (Zero-Telemetry):
-OpTerm TIDAK MENGUMPULKAN, TIDAK MELACAK, dan TIDAK MENGIRIMKAN riwayat pengetikan (keystrokes), perintah terminal, aktivitas SSH, file SFTP, maupun data analitik pengguna ke server Bezn Technologies atau pihak ketiga mana pun.
+OpTerm TIDAK MENGUMPULKAN, TIDAK MELACAK, dan TIDAK MENGIRIMKAN riwayat pengetikan (keystrokes), perintah terminal, aktivitas SSH, file SFTP, maupun data analitik pengguna ke server Zefoton Technologies atau pihak ketiga mana pun.
 1.2. Zero-Knowledge Local Storage:
 Seluruh informasi sensitif disimpan secara eksklusif di penyimpanan lokal perangkat keras Anda menggunakan standar enkripsi simetris terotentikasi (AES-256-GCM / ChaCha20-Poly1305) dengan penurunan kunci memori-tinggi Argon2id.
 
@@ -61,7 +61,7 @@ a. Profil Server Host: Alamat IP/Domain, Port SSH, Username, dan Tag grup.
 b. Kredensial Otentikasi: Password SSH, Kunci Privat (Ed25519/RSA), dan Passphrase.
 c. Aturan Port Forwarding: Konfigurasi port lokal, remote host, dan SOCKS5 dynamic proxy.
 d. Sidik Jari Kunci Publik Server (Known Hosts Fingerprints): Digunakan murni di sisi klien untuk verifikasi Anti-MITM (Man-in-the-Middle).
-e. Konfigurasi AI Opsional: Kunci API pihak ketiga (misalnya OpenAI/Anthropic/Gemini) yang Anda input secara sadar hanya dikirimkan langsung dari perangkat Anda ke endpoint penyedia API yang bersangkutan tanpa melalui server perantara Bezn Technologies.
+e. Konfigurasi AI Opsional: Kunci API pihak ketiga (misalnya OpenAI/Anthropic/Gemini) yang Anda input secara sadar hanya dikirimkan langsung dari perangkat Anda ke endpoint penyedia API yang bersangkutan tanpa melalui server perantara Zefoton Technologies.
 
 3. KEAMANAN MEMORI & PERLINDUNGAN TERHADAP EKSPLOITASI (UU PDP)
 Sesuai amanat Pasal 35 UU PDP mengenai kewajiban pengendali data dalam memastikan keamanan data:
@@ -77,8 +77,8 @@ b. Portabilitas Data: Anda memiliki kendali penuh atas file database lokal Anda 
 Kami dapat memperbarui Kebijakan Privasi ini dari waktu ke waktu seiring peningkatan fitur Aplikasi. Setiap pembaruan akan dicantumkan dalam catatan rilis resmi dan dokumentasi Aplikasi.
 
 6. KONTAK RESMI
-Email Dukungan & Privasi: support@bezn.me
-Entitas Pengembang: Bezn Technologies
+Email Dukungan & Privasi: support@zefoton.com
+Entitas Pengembang: Zefoton Technologies
 
 
 ================================================================================
@@ -87,9 +87,9 @@ Governed by the Laws of the Republic of Indonesia
 ================================================================================
 
 SECTION 1 — INTELLECTUAL PROPERTY & COPYRIGHT
-1.1. All copyrights, trademarks, trade secrets, patents, source code, binary architecture, interface designs, graphic assets, and other intellectual property rights in OpTerm are exclusively owned, created, and engineered by Bezn Technologies ("Creator").
+1.1. All copyrights, trademarks, trade secrets, patents, source code, binary architecture, interface designs, graphic assets, and other intellectual property rights in OpTerm are exclusively owned, created, and engineered by Zefoton Technologies ("Creator").
 1.2. Users are granted a limited, non-exclusive, non-transferable, and revocable license to use OpTerm solely for legitimate personal or commercial operational terminal administration purposes.
-1.3. The attribution notice "Created & Engineered by Bezn Technologies" is permanent and shall not be altered, concealed, or removed from application metadata, source code, or interfaces.
+1.3. The attribution notice "Created & Engineered by Zefoton Technologies" is permanent and shall not be altered, concealed, or removed from application metadata, source code, or interfaces.
 
 SECTION 2 — ACCEPTABLE USE & PROHIBITED ACTIVITIES
 2.1. Prohibition of Unauthorized Access:
@@ -105,11 +105,11 @@ SECTION 3 — ZERO-KNOWLEDGE ARCHITECTURE & USER RESPONSIBILITY
 3.1. Local-First Model:
 OpTerm functions on a local-first, zero-knowledge architecture. All server profiles, SSH credentials, private keys, passwords, and passphrases remain encrypted on the local host device.
 3.2. Device Security:
-Users bear full responsibility for the security of their physical devices, operating systems, and backup databases. Bezn Technologies maintains no access to user credentials and disclaims liability for local malware, physical theft, or unauthorized local access.
+Users bear full responsibility for the security of their physical devices, operating systems, and backup databases. Zefoton Technologies maintains no access to user credentials and disclaims liability for local malware, physical theft, or unauthorized local access.
 
 SECTION 4 — DISCLAIMER OF WARRANTIES & LIMITATION OF LIABILITY
 4.1. OpTerm is provided on an "AS-IS" and "AS-AVAILABLE" basis without warranties of any kind, whether express or implied.
-4.2. In no event shall Bezn Technologies be liable for any direct, indirect, incidental, special, or consequential damages (including loss of data, server downtime, or business interruption) arising out of the use or inability to use the software.
+4.2. In no event shall Zefoton Technologies be liable for any direct, indirect, incidental, special, or consequential damages (including loss of data, server downtime, or business interruption) arising out of the use or inability to use the software.
 
 SECTION 5 — GOVERNING LAW & DISPUTE RESOLUTION
 5.1. These Terms shall be governed by and construed in accordance with the laws of the Republic of Indonesia.
@@ -133,7 +133,7 @@ a. Host Profiles (IP, port, username, group labels)
 b. Credentials (passwords, private keys, passphrases)
 c. Tunnel Configurations (local, remote, dynamic port forwards)
 d. Known Host Fingerprints (for Anti-MITM verification)
-e. Optional AI API Keys (communicated strictly directly to provider endpoints, never through Bezn Technologies infrastructure).
+e. Optional AI API Keys (communicated strictly directly to provider endpoints, never through Zefoton Technologies infrastructure).
 
 3. MEMORY PROTECTION & DATA INTEGRITY
 In compliance with Article 35 of the PDP Law:
@@ -144,6 +144,6 @@ In compliance with Article 35 of the PDP Law:
 You retain absolute sovereignty over your data, including the right to inspect, export, or permanently delete the SQLite database file at any time without vendor lock-in.
 
 5. CONTACT
-Official Inquiries & Support: support@bezn.me
-Maintained by: Bezn Technologies
+Official Inquiries & Support: support@zefoton.com
+Maintained by: Zefoton Technologies
 ================================================================================

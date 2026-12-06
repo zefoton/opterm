@@ -191,6 +191,7 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
     let rafId: number | null = null;
     let resizeTimer: number | null = null;
     let telemetryRafId: number | null = null;
+    let writeRafId: number | null = null;
 
     const activeTheme = getTerminalTheme(settings.theme);
 
@@ -496,7 +497,6 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
       });
 
       let writeCoalesceBuf = '';
-      let writeRafId: number | null = null;
       const flushCoalescedWrite = () => {
         writeRafId = null;
         if (isDisposed || !writeCoalesceBuf) return;
@@ -548,9 +548,7 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
           paneId,
           hostId,
           cols,
-          rows,
-          false,
-          settings.defaultTmuxSession
+          rows
         );
         if (!isDisposed) {
           if (!ok) {
@@ -618,6 +616,7 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
       if (rafId !== null) cancelAnimationFrame(rafId);
       if (resizeTimer !== null) window.clearTimeout(resizeTimer);
       if (telemetryRafId !== null) cancelAnimationFrame(telemetryRafId);
+      if (writeRafId !== null) cancelAnimationFrame(writeRafId);
       containerDom?.removeEventListener('wheel', handleWheelZoom);
       resizeObserver.disconnect();
       dataDisposable.dispose();

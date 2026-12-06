@@ -2,8 +2,8 @@
   "name": "opterm",
   "private": true,
   "version": "1.0.2-no-sync",
-  "author": "Bezn Technologies <support@bezn.me>",
-  "publisher": "Bezn Technologies",
+  "author": "Zefoton Technologies <support@zefoton.com>",
+  "publisher": "Zefoton Technologies",
   "type": "module",
   "scripts": {
     "dev": "vite",

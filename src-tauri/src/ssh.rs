@@ -78,8 +78,6 @@ impl SshManager {
         host_id: String,
         cols: u16,
         rows: u16,
-        _use_tmux: bool,
-        _tmux_session_name: Option<String>,
     ) -> Result<bool> {
         let safe_cols = cols.max(20);
         let safe_rows = rows.max(5);
@@ -374,10 +372,6 @@ impl SshManager {
         }
         Ok(())
     }
-
-    pub async fn list_tmux_sessions(&self, _host_id: &str) -> Vec<String> {
-        vec!["opterm-session".to_string()]
-    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -591,12 +585,26 @@ async fn run_pure_rust_ssh_session(
     let mut fallback_timer = Box::pin(tokio::time::sleep(Duration::from_millis(800)));
     let mut fallback_fired = false;
 
+    // Adaptive PTY IPC micro-batching: 0ms latency on interactive input, 6ms/32KB coalescing under flood
+    let mut emit_buf = String::new();
+    let mut last_emit = std::time::Instant::now() - Duration::from_millis(20);
+    let mut emit_timer = Box::pin(tokio::time::sleep(Duration::from_millis(6)));
+    let mut emit_timer_armed = false;
+
     loop {
         tokio::select! {
             _ = &mut fallback_timer, if !has_confirmed_connected && !fallback_fired => {
                 fallback_fired = true;
                 has_confirmed_connected = true;
                 let _ = app_handle.emit(&status_event, "connected");
+            }
+            _ = &mut emit_timer, if emit_timer_armed => {
+                emit_timer_armed = false;
+                if !emit_buf.is_empty() {
+                    let _ = app_handle.emit(&output_event, &emit_buf);
+                    emit_buf.clear();
+                    last_emit = std::time::Instant::now();
+                }
             }
             ctrl = remote_rx.recv() => {
                 match ctrl {
@@ -624,8 +632,22 @@ async fn run_pure_rust_ssh_session(
                             continue;
                         }
 
-                        // Emit directly to WebGL xterm.js
-                        let _ = app_handle.emit(&output_event, &text);
+                        // Adaptive IPC emit: immediate on idle/interactive, coalesced under burst flood
+                        if emit_buf.is_empty() && last_emit.elapsed() >= Duration::from_millis(8) {
+                            let _ = app_handle.emit(&output_event, &text);
+                            last_emit = std::time::Instant::now();
+                        } else {
+                            emit_buf.push_str(&text);
+                            if emit_buf.len() >= 32768 {
+                                emit_timer_armed = false;
+                                let _ = app_handle.emit(&output_event, &emit_buf);
+                                emit_buf.clear();
+                                last_emit = std::time::Instant::now();
+                            } else if !emit_timer_armed {
+                                emit_timer = Box::pin(tokio::time::sleep(Duration::from_millis(6)));
+                                emit_timer_armed = true;
+                            }
+                        }
 
                         // Lift connecting overlay as soon as the first real characters from the authenticated remote shell arrive
                         if !has_confirmed_connected {
@@ -691,6 +713,11 @@ async fn run_pure_rust_ssh_session(
                 }
             }
         }
+    }
+
+    if !emit_buf.is_empty() {
+        let _ = app_handle.emit(&output_event, &emit_buf);
+        emit_buf.clear();
     }
 
     let _ = handle

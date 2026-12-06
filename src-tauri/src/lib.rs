@@ -5,7 +5,6 @@ pub mod forward;
 pub mod sftp;
 pub mod net_tools;
 pub mod ai;
-pub mod updater;
 pub mod terminal;
 
 use std::sync::Arc;
@@ -13,7 +12,7 @@ use tauri::{Manager, State};
 
 use crate::models::{
     AppSettings, AttachedPaneBuffer, DnsRecordResult, HostConfig, HostGroup, KnownHostItem,
-    PortForwardRule, SavedWorkspace, SftpItem, SnippetItem, SshKeyItem, UpdateCheckResult,
+    PortForwardRule, SavedWorkspace, SftpItem, SnippetItem, SshKeyItem,
 };
 use crate::vault::VaultManager;
 use crate::ssh::SshManager;
@@ -361,13 +360,11 @@ async fn open_ssh_session(
     host_id: String,
     cols: u16,
     rows: u16,
-    use_tmux: bool,
-    tmux_session_name: Option<String>,
     state: State<'_, AppServices>,
 ) -> Result<bool, String> {
     state
         .ssh
-        .open_session(pane_id, host_id, cols, rows, use_tmux, tmux_session_name)
+        .open_session(pane_id, host_id, cols, rows)
         .await
         .map_err(|e| e.to_string())
 }
@@ -406,14 +403,6 @@ async fn close_pty(pane_id: String, state: State<'_, AppServices>) -> Result<(),
         .close_session(&pane_id)
         .await
         .map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-async fn list_tmux_sessions(
-    host_id: String,
-    state: State<'_, AppServices>,
-) -> Result<Vec<String>, String> {
-    Ok(state.ssh.list_tmux_sessions(&host_id).await)
 }
 
 #[tauri::command]
@@ -690,16 +679,6 @@ async fn import_encrypted_backup(
 }
 
 #[tauri::command]
-async fn check_for_updates(feed_url: Option<String>) -> Result<UpdateCheckResult, String> {
-    crate::updater::check_for_updates(feed_url).await.map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-async fn decrypt_update_payload(encrypted_b64: String) -> Result<String, String> {
-    crate::updater::decrypt_update_payload(&encrypted_b64).map_err(|e| e.to_string())
-}
-
-#[tauri::command]
 async fn lookup_dns(
     host: String,
     record_types: Vec<String>,
@@ -791,7 +770,7 @@ pub fn run() {
             };
             let terminal = terminal::TerminalManager::new();
             let ssh = Arc::new(SshManager::new(app_handle.clone(), vault.clone(), terminal.clone()));
-            let forward = Arc::new(ForwardManager::new(vault.clone()));
+            let forward = Arc::new(ForwardManager::new(vault.clone(), Some(app_handle.clone())));
             let sftp = Arc::new(SftpManager::new(vault.clone(), Some(app_handle.clone())));
             let net_tools = Arc::new(NetToolsManager::new(app_handle.clone()));
             let ai = Arc::new(AiClient::new(vault.clone()));
@@ -863,7 +842,6 @@ pub fn run() {
             write_pty,
             resize_pty,
             close_pty,
-            list_tmux_sessions,
             get_pane_buffer,
             sftp_list,
             sftp_create_dir,
@@ -891,8 +869,6 @@ pub fn run() {
             stop_speedtest,
             export_encrypted_backup,
             import_encrypted_backup,
-            check_for_updates,
-            decrypt_update_payload,
             lookup_dns,
             fetch_ai_models,
             query_ai_agent
@@ -900,6 +876,19 @@ pub fn run() {
             terminal_resize,
             terminal_close
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running OpTerm desktop application");
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { .. } = event {
+                let state = window.app_handle().state::<AppServices>();
+                tauri::async_runtime::block_on(state.forward.stop_all_tunnels());
+            }
+        })
+        .build(tauri::generate_context!())
+        .expect("error while building OpTerm desktop application")
+        .run(|app_handle, event| {
+            if matches!(event, tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit) {
+                if let Some(state) = app_handle.try_state::<AppServices>() {
+                    tauri::async_runtime::block_on(state.forward.stop_all_tunnels());
+                }
+            }
+        });
 }

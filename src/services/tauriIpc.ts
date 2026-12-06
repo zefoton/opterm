@@ -12,7 +12,6 @@ import {
   PingPacketResult,
   TracerouteHopResult,
   SpeedtestProgressPayload,
-  UpdateCheckResult,
   DnsRecordResult,
   SavedWorkspace,
   SftpProgressPayload,
@@ -65,7 +64,6 @@ const DEFAULT_SETTINGS: AppSettings = {
   cursorStyle: 'block',
   cursorBlink: true,
   scrollbackLimit: 5000,
-  defaultTmuxSession: 'opterm-session',
   theme: 'dark',
   keepAliveInterval: 30,
   vaultUnlocked: true,
@@ -525,9 +523,7 @@ export const TauriIpcService = {
     paneId: string,
     hostId: string,
     cols: number,
-    rows: number,
-    useTmux: boolean,
-    tmuxSessionName?: string
+    rows: number
   ): Promise<boolean> {
     if (isTauriEnv()) {
       const { invoke } = await import('@tauri-apps/api/core');
@@ -536,8 +532,6 @@ export const TauriIpcService = {
         hostId,
         cols,
         rows,
-        useTmux,
-        tmuxSessionName,
       });
     }
 
@@ -571,17 +565,8 @@ export const TauriIpcService = {
       } else {
         banner.push(
           `\x1b[1;36m[OpTerm]\x1b[0m Connecting to \x1b[1;32m${host.name}\x1b[0m (${host.hostname}:${host.port})...\r\n`,
-          `\x1b[1;36m[OpTerm]\x1b[0m Authenticated as \x1b[1;33m${host.username}\x1b[0m with zero-knowledge vault.\r\n`
+          `\x1b[1;36m[OpTerm]\x1b[0m Authenticated as \x1b[1;33m${host.username}\x1b[0m with zero-knowledge vault.\r\n\r\n`
         );
-        if (useTmux) {
-          banner.push(
-            `\x1b[1;36m[OpTerm]\x1b[0m Attaching to server-side tmux session: \x1b[1;32m[${
-              tmuxSessionName || 'opterm-session'
-            }]\x1b[0m\r\n\x1b[2mPress Ctrl+B D to detach\x1b[0m\r\n\r\n`
-          );
-        } else {
-          banner.push('\r\n');
-        }
       }
       banner.push(prompt);
 
@@ -1119,6 +1104,34 @@ export const TauriIpcService = {
     return () => {};
   },
 
+  async listenPortForwardStats(
+    callback: (payload: {
+      ruleId: string;
+      bytesSent: number;
+      bytesReceived: number;
+      bytesTransferred: number;
+    }) => void
+  ): Promise<() => void> {
+    if (isTauriEnv()) {
+      const { listen } = await import('@tauri-apps/api/event');
+      return listen<{
+        ruleId: string;
+        bytesSent: number;
+        bytesReceived: number;
+        bytesTransferred: number;
+      }>('port-forward-stats', (e) => callback(e.payload));
+    }
+    return () => {};
+  },
+
+  async listenPortForwardStopped(callback: (ruleId: string) => void): Promise<() => void> {
+    if (isTauriEnv()) {
+      const { listen } = await import('@tauri-apps/api/event');
+      return listen<string>('port-forward-stopped', (e) => callback(e.payload));
+    }
+    return () => {};
+  },
+
   async exportEncryptedBackup(passphrase: string): Promise<string> {
     if (isTauriEnv()) {
       const { invoke } = await import('@tauri-apps/api/core');
@@ -1133,29 +1146,6 @@ export const TauriIpcService = {
       return invoke<number>('import_encrypted_backup', { archiveBase64, passphrase });
     }
     throw new Error('Encrypted backup restore requires the native OpTerm runtime.');
-  },
-
-  async checkForUpdates(feedUrl?: string): Promise<UpdateCheckResult> {
-    if (isTauriEnv()) {
-      const { invoke } = await import('@tauri-apps/api/core');
-      return invoke<UpdateCheckResult>('check_for_updates', { feedUrl: feedUrl || null });
-    }
-    const url = feedUrl || 'https://opterm.beznproject.com/version.json';
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
-    const currentVersion = '1.4.2';
-    return {
-      hasUpdate: data.version !== currentVersion && data.version > currentVersion,
-      currentVersion,
-      latestVersion: data.version || currentVersion,
-      versionCode: data.versionCode || 142,
-      changelog: data.changelog || '',
-      releaseDate: data.releaseDate || '',
-      downloadUrl: data.downloads?.windows || 'https://opterm.beznproject.com/#download',
-      sha256: data.sha256?.windows,
-      encryptedVerified: false,
-    };
   },
 
   async lookupDns(host: string, recordTypes: string[]): Promise<DnsRecordResult[]> {

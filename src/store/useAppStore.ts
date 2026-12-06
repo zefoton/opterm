@@ -11,7 +11,6 @@ import type {
   TerminalPaneNode,
   AppView,
   SavedWorkspace,
-  UpdateCheckResult,
 } from '../types';
 import { TauriIpcService } from '../services/tauriIpc';
 import { applyUiTheme } from '../themes/uiThemes';
@@ -34,9 +33,6 @@ interface AppState {
   forwards: PortForwardRule[];
   knownHosts: KnownHostItem[];
   workspaces: SavedWorkspace[];
-  updateInfo: UpdateCheckResult | null;
-  isCheckingUpdate: boolean;
-  checkForUpdates: () => Promise<void>;
   reloadAllVaultData: () => Promise<void>;
   settings: AppSettings;
   loading: boolean;
@@ -54,10 +50,6 @@ interface AppState {
   openDrawer: (tab: 'config' | 'ai', hostToEdit?: HostConfig | null) => void;
   closeDrawer: () => void;
   setDrawerTab: (tab: 'config' | 'ai') => void;
-
-  // Settings Modal Dialog (Pop-up window)
-  settingsModalOpen: boolean;
-  setSettingsModalOpen: (open: boolean) => void;
 
   // Command Palette
   commandPaletteOpen: boolean;
@@ -123,8 +115,6 @@ export const useAppStore = create<AppState>((set, get) => ({
   forwards: [],
   knownHosts: [],
   workspaces: [],
-  updateInfo: null,
-  isCheckingUpdate: false,
   settings: {
     aiProvider: 'openai',
     aiApiKey: '',
@@ -137,7 +127,6 @@ export const useAppStore = create<AppState>((set, get) => ({
     cursorStyle: 'block',
     cursorBlink: true,
     scrollbackLimit: 5000,
-    defaultTmuxSession: 'opterm-session',
     theme: 'opterm',
     keepAliveInterval: 15,
     vaultUnlocked: true,
@@ -173,9 +162,6 @@ export const useAppStore = create<AppState>((set, get) => ({
     set((state) => ({
       contextualDrawer: { ...state.contextualDrawer, activeTab: tab },
     })),
-
-  settingsModalOpen: false,
-  setSettingsModalOpen: (open) => set({ settingsModalOpen: open }),
 
   commandPaletteOpen: false,
   setCommandPaletteOpen: (open) => set({ commandPaletteOpen: open }),
@@ -225,21 +211,27 @@ export const useAppStore = create<AppState>((set, get) => ({
         }));
       }).catch(() => {});
 
-      // Non-blocking cross-platform update check
-      get().checkForUpdates().catch(() => {});
+      // Listen for real-time port forwarding RX/TX telemetry and stop events
+      TauriIpcService.listenPortForwardStats(({ ruleId, bytesSent, bytesReceived, bytesTransferred }) => {
+        set((state) => ({
+          forwards: state.forwards.map((f) =>
+            f.id === ruleId ? { ...f, bytesSent, bytesReceived, bytesTransferred } : f
+          ),
+        }));
+      }).catch(() => {});
+
+      TauriIpcService.listenPortForwardStopped((ruleId) => {
+        set((state) => ({
+          forwards: state.forwards.map((f) =>
+            f.id === ruleId ? { ...f, active: false, status: 'stopped' } : f
+          ),
+        }));
+      }).catch(() => {});
+
+      // Offline-first build: no automatic remote update polling
     } catch (e) {
       console.error('Failed to load initial data from vault', e);
       set({ loading: false });
-    }
-  },
-
-  checkForUpdates: async () => {
-    try {
-      set({ isCheckingUpdate: true });
-      const info = await TauriIpcService.checkForUpdates();
-      set({ updateInfo: info, isCheckingUpdate: false });
-    } catch {
-      set({ isCheckingUpdate: false });
     }
   },
 
@@ -501,7 +493,6 @@ export const useAppStore = create<AppState>((set, get) => ({
       username: 'local',
       authType: 'password',
       tags: ['local', 'shell', 'workstation'],
-      useTmux: false,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };

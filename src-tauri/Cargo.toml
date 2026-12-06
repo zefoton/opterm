@@ -1,16 +1,17 @@
 [package]
 name = "opterm"
 version = "1.0.2-no-sync"
-description = "The Modern SSH Client for Simple Operations by Bezn Technologies"
-authors = ["Bezn Technologies <support@bezn.me>"]
+description = "The Modern SSH Client for Simple Operations by Zefoton Technologies"
+authors = ["Zefoton Technologies <support@zefoton.com>"]
 edition = "2021"
 
 [package.metadata]
-publisher = "Bezn Technologies"
+publisher = "Zefoton Technologies"
 
 [lib]
 name = "opterm_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+# Add "staticlib", "cdylib" here when building Android/iOS mobile targets
+crate-type = ["rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2.0", features = [] }

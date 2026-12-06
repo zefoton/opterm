@@ -1,25 +1,26 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, Suspense, lazy } from 'react';
 import { TitleBar } from './components/layout/TitleBar';
 import { Sidebar } from './components/layout/Sidebar';
 import { ContextualDrawer } from './components/layout/ContextualDrawer';
-import { SettingsView } from './components/settings/SettingsView';
 import { CommandPalette } from './components/layout/CommandPalette';
 import { TerminalWorkspace } from './components/terminal/TerminalWorkspace';
 import { HostManager } from './components/vault/HostManager';
-import { KeyManager } from './components/vault/KeyManager';
-import { PortForwardManager } from './components/vault/PortForwardManager';
-import { SnippetManager } from './components/vault/SnippetManager';
-import { KnownHostManager } from './components/vault/KnownHostManager';
-import { SftpManager } from './components/sftp/SftpManager';
-import { WorkspaceManager } from './components/vault/WorkspaceManager';
-import { NetworkToolsView } from './components/net_tools/NetworkToolsView';
-import { OnboardingWizard } from './components/onboarding/OnboardingWizard';
 import { BottomBar } from './components/layout/BottomBar';
 import { MobileMainView } from './components/mobile/MobileMainView';
 import { MobileSubViewWrapper } from './components/mobile/MobileSubViewWrapper';
 import { useIsMobile } from './hooks/useIsMobile';
 import { useAppStore } from './store/useAppStore';
 import { TauriIpcService } from './services/tauriIpc';
+
+const SettingsView = lazy(() => import('./components/settings/SettingsView').then((m) => ({ default: m.SettingsView })));
+const KeyManager = lazy(() => import('./components/vault/KeyManager').then((m) => ({ default: m.KeyManager })));
+const PortForwardManager = lazy(() => import('./components/vault/PortForwardManager').then((m) => ({ default: m.PortForwardManager })));
+const SnippetManager = lazy(() => import('./components/vault/SnippetManager').then((m) => ({ default: m.SnippetManager })));
+const KnownHostManager = lazy(() => import('./components/vault/KnownHostManager').then((m) => ({ default: m.KnownHostManager })));
+const SftpManager = lazy(() => import('./components/sftp/SftpManager').then((m) => ({ default: m.SftpManager })));
+const WorkspaceManager = lazy(() => import('./components/vault/WorkspaceManager').then((m) => ({ default: m.WorkspaceManager })));
+const NetworkToolsView = lazy(() => import('./components/net_tools/NetworkToolsView').then((m) => ({ default: m.NetworkToolsView })));
+const OnboardingWizard = lazy(() => import('./components/onboarding/OnboardingWizard').then((m) => ({ default: m.OnboardingWizard })));
 
 export const App: React.FC = () => {
   const {
@@ -225,6 +226,13 @@ export const App: React.FC = () => {
               )}
 
               {/* When on Mobile and a subview is selected, render inside MobileSubViewWrapper */}
+              <Suspense
+                fallback={
+                  <div className="flex-1 flex items-center justify-center text-xs text-slate-500">
+                    Loading module...
+                  </div>
+                }
+              >
               {isMobile ? (
                 <>
                   {mobileActiveView === 'hosts_list' && (
@@ -321,6 +329,7 @@ export const App: React.FC = () => {
                   )}
                 </>
               )}
+              </Suspense>
             </>
           )}
         </main>
@@ -334,7 +343,11 @@ export const App: React.FC = () => {
 
       {/* Global Overlays */}
       <CommandPalette />
-      {!isOnboarded && !loading && <OnboardingWizard />}
+      {!isOnboarded && !loading && (
+        <Suspense fallback={null}>
+          <OnboardingWizard />
+        </Suspense>
+      )}
     </div>
   );
 };

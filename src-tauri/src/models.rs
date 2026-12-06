@@ -29,10 +29,6 @@ pub struct HostConfig {
     pub os_distro: Option<String>,
     #[serde(rename = "startupScript")]
     pub startup_script: Option<String>,
-    #[serde(rename = "useTmux", default)]
-    pub use_tmux: bool,
-    #[serde(rename = "tmuxSessionName")]
-    pub tmux_session_name: Option<String>,
     #[serde(rename = "createdAt")]
     pub created_at: String,
     #[serde(rename = "updatedAt")]
@@ -81,6 +77,10 @@ pub struct PortForwardRule {
     pub status: String, // "stopped" | "running" | "error"
     #[serde(rename = "bytesTransferred")]
     pub bytes_transferred: u64,
+    #[serde(rename = "bytesSent", default)]
+    pub bytes_sent: u64,
+    #[serde(rename = "bytesReceived", default)]
+    pub bytes_received: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -160,8 +160,6 @@ pub struct AppSettings {
     pub cursor_blink: bool,
     #[serde(rename = "scrollbackLimit")]
     pub scrollback_limit: u32,
-    #[serde(rename = "defaultTmuxSession")]
-    pub default_tmux_session: String,
     pub theme: String, // Terminal Color Scheme
     #[serde(rename = "uiTheme")]
     pub ui_theme: Option<String>, // UI Theme
@@ -192,7 +190,6 @@ impl Default for AppSettings {
             cursor_style: "block".to_string(),
             cursor_blink: true,
             scrollback_limit: 5000,
-            default_tmux_session: "opterm-session".to_string(),
             theme: "emerald".to_string(),
             ui_theme: Some("default_dark".to_string()),
             hosts_view_mode: Some("grid".to_string()),
@@ -288,26 +285,6 @@ pub struct SpeedtestProgressPayload {
     pub upload_samples: Vec<f64>,
     #[serde(rename = "error")]
     pub error: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct UpdateCheckResult {
-    #[serde(rename = "hasUpdate")]
-    pub has_update: bool,
-    #[serde(rename = "currentVersion")]
-    pub current_version: String,
-    #[serde(rename = "latestVersion")]
-    pub latest_version: String,
-    #[serde(rename = "versionCode")]
-    pub version_code: u32,
-    pub changelog: String,
-    #[serde(rename = "releaseDate")]
-    pub release_date: String,
-    #[serde(rename = "downloadUrl")]
-    pub download_url: String,
-    pub sha256: Option<String>,
-    #[serde(rename = "encryptedVerified")]
-    pub encrypted_verified: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

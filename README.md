@@ -1,141 +1,131 @@
-# OpTerm (by Bezn Technologies)
-### The Modern SSH Client for Simple Operations
+# OpTerm (by Zefoton Technologies)
+### Modern Offline-First SSH Client for Windows
 
-OpTerm is an ultra-fast, modern, zero-telemetry desktop SSH client crafted with **Tauri v2 + Rust + React 18 / TypeScript + Tailwind CSS**. Built for developers, DevOps, and system administrators who require frictionless server operations, automated session persistence via server-side `tmux`, encrypted zero-knowledge credentials storage, high-throughput WebGL terminal rendering, and an integrated agentic AI copilot.
-
----
-
-## ⚡ Core Features
-
-1. **Encrypted Zero-Knowledge Vault**
-   - Hardware-backed master key encryption via OS Keychain (`Windows Credential Manager`, `macOS Keychain`, `Linux Secret Service / FreeDesktop Secret API`).
-   - Authenticated AES-256-GCM storage with unique nonces for Hosts, Private Keys (Ed25519 & RSA), Snippets, Port Forwarding Rules, and Known Hosts.
-   - Zero plaintext storage on disk.
-
-2. **Native Server-Side Tmux Orchestration**
-   - Automatically attaches or spawns server-side sessions: `tmux new-session -A -s <name>`.
-   - Never lose long-running builds, scripts, or training runs upon network drop or window close.
-   - Remote tmux session discovery and switcher.
-
-3. **High-Performance Multi-Split WebGL Terminal**
-   - Powered by `@xterm/xterm` with `@xterm/addon-webgl` hardware acceleration and `@xterm/addon-fit`.
-   - Infinite horizontal and vertical pane splitting (`Ctrl+Shift+D` / `Alt+Shift+D`) using `allotment`.
-   - Complete lifecycle cleanup (no memory leaks during 24/7 sessions).
-   - Dynamic PTY dimension synchronization (`resize_pty`).
-
-4. **Port Forwarding Engine & Tunnel Telemetry**
-   - Local Port Forwarding (`-L local_port:remote_host:remote_port`).
-   - Remote Reverse Port Forwarding (`-R remote_port:local_host:local_port`).
-   - Instant toggle with background async cancellation tokens.
-
-5. **Snippet Broadcast & Productivity Command Palette**
-   - Reusable scripts with broadcast capability across all active split panes.
-   - Instant search palette (`Ctrl+K` or `Ctrl+Shift+P`) for hosts, snippets, and views.
-
-6. **Agentic AI Workspace & Action Cards**
-   - Circular ANSI-stripped 100-line ring buffer context injection.
-   - Action Card parser with safety classifications:
-     - `[Run in Active Pane]`: One-click paste to live terminal PTY.
-     - `[Auto-Run Read-Only]`: Immediate execution for safe diagnostics (`ps`, `htop`, `df -h`, `journalctl`).
-     - `[Reject / Edit]`: User safety override.
-   - Configurable AI proxy endpoints with custom model and API key options.
-
-7. **Native Desktop Window Integration**
-   - Borderless dark chrome with `data-tauri-drag-region` on header.
-   - Browser default context menu and refresh shortcuts disabled (`onContextMenu` and `F5`/`Ctrl+R` blocked).
-   - Custom desktop context menus for hosts, tabs, and terminal panes.
+**OpTerm** is an ultra-fast, zero-telemetry, **100% offline local-first** desktop SSH client for **Windows 10/11 (x64)** built with **Tauri v2 + Rust + React 18 / TypeScript + Tailwind CSS**. Designed for developers, DevOps engineers, and sysadmins who want fast GPU-accelerated terminals, encrypted local credential storage, SFTP, metered port forwarding, and an optional BYOK AI copilot without any cloud dependency.
 
 ---
 
-## 🛠️ Project Architecture
+## Core Features
 
-```
+1. **Zero-Knowledge Encrypted Local Vault**
+   - Credentials, host configs, SSH private keys (Ed25519 & RSA), snippets, port-forward rules, and known hosts are encrypted at rest in local SQLite (`opterm_vault.sqlite`) using **AES-256-GCM**.
+   - Master key protected on Windows via **DPAPI** (`CryptProtectData`) with restricted ACL permissions.
+   - Sensitive buffers in Rust are actively cleared with `zeroize`.
+
+2. **Encrypted Backup & Restore (`.tar.gz`)**
+   - Export your entire vault into a portable `.tar.gz` archive encrypted with **Argon2id + AES-256-GCM** (minimum 8-character passphrase, unique salt & nonce per export).
+   - Atomic SQLite transaction restore (`BEGIN IMMEDIATE` / `COMMIT` / `ROLLBACK`) with 64 MB payload guard and automatic tunnel status reset.
+
+3. **Pure-Rust Async SSH & Local PTY Engine**
+   - Powered by `russh` for encrypted SSH sessions and `portable-pty` (ConPTY) for local Windows shells.
+   - Adaptive PTY IPC micro-batching (0 ms latency for interactive typing, 6 ms / 32 KB coalescing under heavy output flood).
+   - Automatic OS distro detection, Known Hosts anti-MITM verification, and inline credential retry on auth failure.
+
+4. **Multi-Split WebGL Terminal**
+   - Powered by `@xterm/xterm` with `@xterm/addon-webgl`, `@xterm/addon-fit`, and `@xterm/addon-search`.
+   - Vertical and horizontal pane splitting (`Alt+Shift+D` / `Alt+Shift+H`) via `allotment`.
+   - In-terminal search (`Ctrl+Shift+F`), clickable URL detection (`Ctrl+Click`), font zoom (`Ctrl++` / `Ctrl+-`), and input broadcasting.
+
+5. **Port Forwarding with Real-Time RX/TX Metering**
+   - Supports **Local (`-L`)**, **Remote (`-R`)**, and **Dynamic SOCKS5 (`-D`)** SSH tunnels.
+   - Built-in loopback TCP metering proxy tracks live `Tx` (sent) and `Rx` (received) bytes.
+   - Automatically stops all active tunnel processes on window close, exit, or startup recovery.
+
+6. **Dual-Pane SFTP, Snippets, Network Tools & AI Copilot (BYOK)**
+   - **SFTP Manager**: Browse local and remote filesystems, upload, download, rename, chmod, and delete.
+   - **Command Snippets**: Right-hand sidebar editor with one-click Paste, Run, or Broadcast across all active panes.
+   - **Network Tools**: Built-in Ping, Traceroute, DNS Lookup, and Speedtest diagnostics.
+   - **AI Assistant (BYOK)**: Optional sidebar copilot (OpenAI, Gemini, Anthropic, OpenRouter, or custom endpoint) with ANSI-stripped terminal ring buffer context and Action Cards.
+
+---
+
+## Project Architecture
+
+```text
 opterm/
-├── .agent/skills/                   # Desktop application skills
-│   ├── desktop-window-os-integration/
-│   ├── desktop-packaging-capabilities/
-│   ├── webgl-terminal-split-ui/
-│   └── tauri-v2-rust-backend/
+├── docs/
+│   ├── TECHNICAL_MANUAL.md          # Cryptography & architecture specifications
+│   ├── TERMS_AND_PRIVACY.md         # Terms of Service & Privacy Policy
+│   ├── USER_GUIDE.md                # End-user guide & keyboard shortcuts
+│   └── VERSIONING.md                # Single-source versioning guide
 ├── src/                             # React 18 + TypeScript + Tailwind Frontend
 │   ├── components/
-│   │   ├── ai/                      # AiSidebar, AiActionCard
-│   │   ├── layout/                  # TitleBar, Sidebar, CommandPalette
+│   │   ├── ai/                      # AiActionCard
+│   │   ├── common/                  # OsDistroIcon, ServerSelectDropdown
+│   │   ├── layout/                  # TitleBar, Sidebar, CommandPalette, ContextualDrawer
+│   │   ├── net_tools/               # NetworkToolsView
+│   │   ├── onboarding/              # OnboardingWizard
+│   │   ├── settings/                # SettingsView (Preferences, AI, Backup/Restore, About)
+│   │   ├── sftp/                    # SftpManager
 │   │   ├── terminal/                # TerminalWorkspace, TerminalPaneComponent
 │   │   └── vault/                   # HostManager, KeyManager, PortForwardManager, SnippetManager, etc.
-│   ├── services/
-│   │   └── tauriIpc.ts              # Resilient dual-mode Tauri v2 IPC & Web Simulator
-│   ├── store/
-│   │   ├── useAppStore.ts           # App state, tabs, active pane, vault cache
-│   │   └── useAiStore.ts            # AI conversations, streaming, action card parsing
-│   ├── types/                       # Shared TypeScript interfaces
-│   ├── App.tsx
-│   └── main.tsx
+│   ├── services/tauriIpc.ts         # Tauri v2 IPC bridge
+│   └── store/                       # Zustand stores (useAppStore, useAiStore)
 ├── src-tauri/                       # Rust Backend (Tauri v2 + Tokio)
-│   ├── capabilities/                # Tauri v2 OS Capabilities
-│   ├── icons/                       # OpTerm desktop icons (ICO, PNG, ICNS)
 │   ├── src/
-│   │   ├── ai.rs                    # AI Proxy client & prompt builder
-│   │   ├── forward.rs               # SSH port forwarding manager
-│   │   ├── models.rs                # Rust data structs & Serde models
-│   │   ├── ssh.rs                   # Async SSH multiplexer, PTY simulator & Ring Buffer
-│   │   ├── vault.rs                 # AES-256-GCM zero-knowledge vault & OS Keychain
-│   │   ├── lib.rs                   # Tauri commands & plugin registration
-│   │   └── main.rs                  # Native Windows entrypoint
+│   │   ├── ai.rs                    # BYOK AI client
+│   │   ├── forward.rs               # SSH port forwarding + RX/TX TCP metering proxy
+│   │   ├── lib.rs                   # Tauri commands & lifecycle hooks
+│   │   ├── main.rs                  # Windows entrypoint & WebView2 lock guard
+│   │   ├── models.rs                # Serde data models
+│   │   ├── net_tools.rs             # Ping, Traceroute, DNS, Speedtest
+│   │   ├── sftp.rs                  # SFTP client
+│   │   ├── ssh.rs                   # Async russh session manager & PTY ring buffer
+│   │   ├── terminal.rs              # Terminal parser & snapshot state
+│   │   └── vault.rs                 # DPAPI + AES-256-GCM SQLite vault & .tar.gz backup/restore
 │   ├── Cargo.toml
 │   └── tauri.conf.json
-└── tests/                           # Automated Verification Suite
-    ├── ai_agent.test.mjs            # AI parsing & ring buffer tests
-    ├── terminal_split.test.mjs      # Terminal layout & PTY normalization tests
-    └── vault.test.mjs               # Encryption & schema tests
+└── tests/                           # Automated Node.js test suite
 ```
 
 ---
 
-## 🚀 Getting Started
+## Getting Started (Windows)
 
 ### Prerequisites
-- Node.js 18+ & npm
-- Rust 1.80+ (with `x86_64-pc-windows-gnullvm` or MSVC on Windows, or standard toolchain on macOS/Linux)
+- **Windows 10 / 11 (x64)**
+- **Node.js 18+** & **npm**
+- **Rust 1.80+** (`x86_64-pc-windows-gnullvm` or MSVC toolchain)
 
 ### Development
-```bash
+```powershell
 # Install frontend dependencies
 npm install
 
-# Run frontend in development mode
+# Run frontend only (Vite dev server)
 npm run dev
 
-# Run full desktop app with Tauri v2
+# Run full desktop app (Tauri v2 + Rust)
 npm run tauri dev
 ```
 
 ### Testing
-```bash
-# Run Node.js integration & simulator test suite
+```powershell
+# Frontend TypeScript check & production bundle
+npm run build
+
+# Node.js verification suite
 node --test tests/*.test.mjs
 
-# Run Rust backend unit test suite
+# Rust backend test suite
 cd src-tauri
 cargo test
 ```
 
-### Production Build
-```bash
-# Build frontend bundle
-npm run build
-
-# Build native desktop installer (NSIS Windows .exe installer)
-npx tauri build --bundles nsis
+### Production Build (Windows NSIS Installer)
+```powershell
+npm run tauri build -- --bundles nsis
 ```
 
 ---
 
-## 📖 Comprehensive Documentation
-Detailed architecture, security specifications, cryptographic models, and user workflow guides are available in the [OpTerm Technical & Architectural Manual](docs/TECHNICAL_MANUAL.md).
+## Documentation
+- [User Guide](docs/USER_GUIDE.md)
+- [Technical & Architectural Manual](docs/TECHNICAL_MANUAL.md)
+- [Terms of Service & Privacy Policy](docs/TERMS_AND_PRIVACY.md)
 
 ---
 
-## ⚖️ Authorship & Legal Notice
-**OpTerm** is created, designed, and engineered exclusively by **Bezn Technologies** (`<support@bezn.me>`). All rights reserved.
-
-
+## License & Authorship
+Licensed under the [MIT License](LICENSE).  
+Created & engineered by **Zefoton Technologies** (`support@zefoton.com`).

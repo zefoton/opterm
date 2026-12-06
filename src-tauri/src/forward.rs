@@ -1,36 +1,113 @@
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{broadcast, RwLock};
-use tokio::io::AsyncReadExt;
 use anyhow::{bail, Context, Result};
+use serde::Serialize;
+use tauri::{AppHandle, Emitter};
 
 use crate::vault::VaultManager;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct PortForwardStatsPayload {
+    #[serde(rename = "ruleId")]
+    pub rule_id: String,
+    #[serde(rename = "bytesSent")]
+    pub bytes_sent: u64,
+    #[serde(rename = "bytesReceived")]
+    pub bytes_received: u64,
+    #[serde(rename = "bytesTransferred")]
+    pub bytes_transferred: u64,
+}
 
 pub struct ActiveForwardTunnel {
     pub rule_id: String,
     pub cancel_tx: broadcast::Sender<()>,
+    pub tx_bytes: Arc<AtomicU64>,
+    pub rx_bytes: Arc<AtomicU64>,
+    pub task_handle: tokio::task::JoinHandle<()>,
 }
 
 pub struct ForwardManager {
     vault: Arc<VaultManager>,
+    app_handle: Option<AppHandle>,
     active_tunnels: Arc<RwLock<HashMap<String, ActiveForwardTunnel>>>,
 }
 
+async fn pipe_with_meter(
+    mut stream_a: TcpStream,
+    mut stream_b: TcpStream,
+    tx_counter: Arc<AtomicU64>,
+    rx_counter: Arc<AtomicU64>,
+) {
+    let (mut a_read, mut a_write) = stream_a.split();
+    let (mut b_read, mut b_write) = stream_b.split();
+
+    let a_to_b = async {
+        let mut buf = [0u8; 16384];
+        loop {
+            match a_read.read(&mut buf).await {
+                Ok(0) => {
+                    let _ = b_write.shutdown().await;
+                    break;
+                }
+                Ok(n) => {
+                    if b_write.write_all(&buf[..n]).await.is_err() {
+                        break;
+                    }
+                    tx_counter.fetch_add(n as u64, Ordering::Relaxed);
+                }
+                Err(_) => break,
+            }
+        }
+    };
+
+    let b_to_a = async {
+        let mut buf = [0u8; 16384];
+        loop {
+            match b_read.read(&mut buf).await {
+                Ok(0) => {
+                    let _ = a_write.shutdown().await;
+                    break;
+                }
+                Ok(n) => {
+                    if a_write.write_all(&buf[..n]).await.is_err() {
+                        break;
+                    }
+                    rx_counter.fetch_add(n as u64, Ordering::Relaxed);
+                }
+                Err(_) => break,
+            }
+        }
+    };
+
+    tokio::join!(a_to_b, b_to_a);
+}
+
 impl ForwardManager {
-    pub fn new(vault: Arc<VaultManager>) -> Self {
+    pub fn new(vault: Arc<VaultManager>, app_handle: Option<AppHandle>) -> Self {
         Self {
             vault,
+            app_handle,
             active_tunnels: Arc::new(RwLock::new(HashMap::new())),
         }
     }
 
     pub async fn start_tunnel(&self, rule_id: &str) -> Result<()> {
         // Stop existing tunnel if already running
-        {
+        let existing_handle = {
             let mut lock = self.active_tunnels.write().await;
             if let Some(existing) = lock.remove(rule_id) {
                 let _ = existing.cancel_tx.send(());
+                Some(existing.task_handle)
+            } else {
+                None
             }
+        };
+        if let Some(handle) = existing_handle {
+            let _ = tokio::time::timeout(std::time::Duration::from_millis(1000), handle).await;
         }
 
         let rules = self.vault.get_port_forwards().await;
@@ -44,6 +121,32 @@ impl ForwardManager {
             .into_iter()
             .find(|h| h.id == r.host_id)
             .with_context(|| format!("Target host for tunnel '{}' not found in SQLite Vault", r.name))?;
+
+        // Allocate an ephemeral loopback port for metered proxying
+        let ephemeral_listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .context("Failed to allocate ephemeral port for tunnel metering")?;
+        let ephemeral_port = ephemeral_listener.local_addr()?.port();
+
+        // For local (-L) and dynamic (-D), bind the user-facing local_port first
+        // so we own it and fail fast if already in use.
+        let mut user_listener: Option<TcpListener> = None;
+        let mut remote_proxy_listener: Option<TcpListener> = None;
+
+        match r.forward_type.as_str() {
+            "remote" => {
+                // Keep ephemeral_listener bound: ssh -R will connect to 127.0.0.1:ephemeral_port
+                remote_proxy_listener = Some(ephemeral_listener);
+            }
+            _ => {
+                let listener = TcpListener::bind(format!("127.0.0.1:{}", r.local_port))
+                    .await
+                    .with_context(|| format!("Local port {} is already in use", r.local_port))?;
+                user_listener = Some(listener);
+                // Drop ephemeral_listener so ssh can bind 127.0.0.1:ephemeral_port
+                drop(ephemeral_listener);
+            }
+        }
 
         #[cfg(target_os = "windows")]
         let mut cmd = {
@@ -85,18 +188,18 @@ impl ForwardManager {
         match r.forward_type.as_str() {
             "remote" => {
                 cmd.arg("-R").arg(format!(
-                    "{}:{}:{}",
-                    r.remote_port, r.remote_host, r.local_port
+                    "{}:127.0.0.1:{}",
+                    r.remote_port, ephemeral_port
                 ));
             }
             "dynamic" => {
-                cmd.arg("-D").arg(format!("127.0.0.1:{}", r.local_port));
+                cmd.arg("-D").arg(format!("127.0.0.1:{}", ephemeral_port));
             }
             _ => {
                 // Default: local (-L)
                 cmd.arg("-L").arg(format!(
                     "127.0.0.1:{}:{}:{}",
-                    r.local_port, r.remote_host, r.remote_port
+                    ephemeral_port, r.remote_host, r.remote_port
                 ));
             }
         }
@@ -170,9 +273,146 @@ impl ForwardManager {
         }
 
         let (cancel_tx, mut cancel_rx) = broadcast::channel::<()>(1);
+        let tx_bytes = Arc::new(AtomicU64::new(0));
+        let rx_bytes = Arc::new(AtomicU64::new(0));
+
+        self.vault.toggle_port_forward(rule_id, true).await?;
+        let _ = self.vault.update_port_forward_bytes(rule_id, 0, 0).await;
+
+        let rid = rule_id.to_string();
+        let vault_clone = self.vault.clone();
+        let active_tunnels_clone = self.active_tunnels.clone();
+        let app_handle_clone = self.app_handle.clone();
+        let tx_clone = tx_bytes.clone();
+        let rx_clone = rx_bytes.clone();
+        let remote_host = r.remote_host.clone();
+        let local_port = r.local_port;
+        let mut proxy_cancel_rx = cancel_tx.subscribe();
+        let mut stats_cancel_rx = cancel_tx.subscribe();
+        let cancel_tx_for_wait = cancel_tx.clone();
+
+        // Spawn TCP metering proxy loop
+        tokio::spawn(async move {
+            if let Some(listener) = user_listener {
+                let target_addr = format!("127.0.0.1:{}", ephemeral_port);
+                loop {
+                    tokio::select! {
+                        _ = proxy_cancel_rx.recv() => break,
+                        res = listener.accept() => {
+                            if let Ok((client_stream, _)) = res {
+                                let target = target_addr.clone();
+                                let txc = tx_clone.clone();
+                                let rxc = rx_clone.clone();
+                                tokio::spawn(async move {
+                                    if let Ok(ssh_stream) = TcpStream::connect(&target).await {
+                                        pipe_with_meter(client_stream, ssh_stream, txc, rxc).await;
+                                    }
+                                });
+                            } else {
+                                break;
+                            }
+                        }
+                    }
+                }
+            } else if let Some(listener) = remote_proxy_listener {
+                let target_addr = format!("{}:{}", remote_host, local_port);
+                loop {
+                    tokio::select! {
+                        _ = proxy_cancel_rx.recv() => break,
+                        res = listener.accept() => {
+                            if let Ok((ssh_stream, _)) = res {
+                                let target = target_addr.clone();
+                                let txc = tx_clone.clone();
+                                let rxc = rx_clone.clone();
+                                tokio::spawn(async move {
+                                    if let Ok(local_stream) = TcpStream::connect(&target).await {
+                                        pipe_with_meter(local_stream, ssh_stream, txc, rxc).await;
+                                    }
+                                });
+                            } else {
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        });
+
+        // Spawn live RX/TX telemetry emitter (every 500ms while traffic changes)
+        let rid_stats = rid.clone();
+        let tx_stats = tx_bytes.clone();
+        let rx_stats = rx_bytes.clone();
+        let vault_stats = self.vault.clone();
+        let app_handle_stats = self.app_handle.clone();
+        tokio::spawn(async move {
+            let mut last_tx = 0u64;
+            let mut last_rx = 0u64;
+            let mut interval = tokio::time::interval(std::time::Duration::from_millis(500));
+            loop {
+                tokio::select! {
+                    _ = stats_cancel_rx.recv() => break,
+                    _ = interval.tick() => {
+                        let cur_tx = tx_stats.load(Ordering::Relaxed);
+                        let cur_rx = rx_stats.load(Ordering::Relaxed);
+                        if cur_tx != last_tx || cur_rx != last_rx {
+                            last_tx = cur_tx;
+                            last_rx = cur_rx;
+                            let _ = vault_stats.update_port_forward_bytes(&rid_stats, cur_tx, cur_rx).await;
+                            if let Some(ref handle) = app_handle_stats {
+                                let _ = handle.emit("port-forward-stats", PortForwardStatsPayload {
+                                    rule_id: rid_stats.clone(),
+                                    bytes_sent: cur_tx,
+                                    bytes_received: cur_rx,
+                                    bytes_transferred: cur_tx.saturating_add(cur_rx),
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+        });
+
+        let tx_final = tx_bytes.clone();
+        let rx_final = rx_bytes.clone();
+
+        let task_handle = tokio::spawn(async move {
+            tokio::select! {
+                _ = cancel_rx.recv() => {
+                    let _ = child.kill().await;
+                    let _ = child.wait().await;
+                }
+                _ = child.wait() => {
+                    let _ = cancel_tx_for_wait.send(());
+                }
+            }
+            if let Some(p) = temp_key_file {
+                let _ = tokio::fs::remove_file(p).await;
+            }
+            let final_tx = tx_final.load(Ordering::Relaxed);
+            let final_rx = rx_final.load(Ordering::Relaxed);
+            let _ = vault_clone.update_port_forward_bytes(&rid, final_tx, final_rx).await;
+            let _ = vault_clone.toggle_port_forward(&rid, false).await;
+            {
+                let mut lock = active_tunnels_clone.write().await;
+                lock.remove(&rid);
+            }
+            if let Some(ref handle) = app_handle_clone {
+                let _ = handle.emit("port-forward-stats", PortForwardStatsPayload {
+                    rule_id: rid.clone(),
+                    bytes_sent: final_tx,
+                    bytes_received: final_rx,
+                    bytes_transferred: final_tx.saturating_add(final_rx),
+                });
+                let _ = handle.emit("port-forward-stopped", rid);
+            }
+        });
+
         let active = ActiveForwardTunnel {
             rule_id: rule_id.to_string(),
             cancel_tx,
+            tx_bytes,
+            rx_bytes,
+            task_handle,
         };
 
         {
@@ -180,38 +420,39 @@ impl ForwardManager {
             lock.insert(rule_id.to_string(), active);
         }
 
-        self.vault.toggle_port_forward(rule_id, true).await?;
-
-        let rid = rule_id.to_string();
-        let vault_clone = self.vault.clone();
-        let active_tunnels_clone = self.active_tunnels.clone();
-
-        tokio::spawn(async move {
-            tokio::select! {
-                _ = cancel_rx.recv() => {
-                    let _ = child.kill().await;
-                }
-                _ = child.wait() => {}
-            }
-            if let Some(p) = temp_key_file {
-                let _ = tokio::fs::remove_file(p).await;
-            }
-            {
-                let mut lock = active_tunnels_clone.write().await;
-                lock.remove(&rid);
-            }
-            let _ = vault_clone.toggle_port_forward(&rid, false).await;
-        });
-
         Ok(())
     }
 
     pub async fn stop_tunnel(&self, rule_id: &str) -> Result<()> {
-        let mut lock = self.active_tunnels.write().await;
-        if let Some(active) = lock.remove(rule_id) {
-            let _ = active.cancel_tx.send(());
+        let handle = {
+            let mut lock = self.active_tunnels.write().await;
+            if let Some(active) = lock.remove(rule_id) {
+                let _ = active.cancel_tx.send(());
+                Some(active.task_handle)
+            } else {
+                None
+            }
+        };
+        if let Some(h) = handle {
+            let _ = tokio::time::timeout(std::time::Duration::from_millis(1500), h).await;
         }
         self.vault.toggle_port_forward(rule_id, false).await?;
         Ok(())
+    }
+
+    pub async fn stop_all_tunnels(&self) {
+        let handles: Vec<tokio::task::JoinHandle<()>> = {
+            let mut lock = self.active_tunnels.write().await;
+            lock.drain()
+                .map(|(_, active)| {
+                    let _ = active.cancel_tx.send(());
+                    active.task_handle
+                })
+                .collect()
+        };
+        for h in handles {
+            let _ = tokio::time::timeout(std::time::Duration::from_millis(1000), h).await;
+        }
+        let _ = self.vault.reset_all_port_forwards().await;
     }
 }

@@ -104,7 +104,6 @@ export interface AppSettings {
   cursorStyle: 'block' | 'underline' | 'bar';
   cursorBlink: boolean;
   scrollbackLimit: number;
-  defaultTmuxSession: string;
   theme: string; // Terminal Color Scheme
   uiTheme?: string; // UI Theme (CSS Variables)
   hostsViewMode?: 'grid' | 'list';
@@ -196,18 +195,6 @@ export interface SpeedtestProgressPayload {
   downloadSamples: number[];
   uploadSamples: number[];
   error?: string;
-}
-
-export interface UpdateCheckResult {
-  hasUpdate: boolean;
-  currentVersion: string;
-  latestVersion: string;
-  versionCode: number;
-  changelog: string;
-  releaseDate: string;
-  downloadUrl: string;
-  sha256?: string;
-  encryptedVerified: boolean;
 }
 
 export interface DnsRecordResult {

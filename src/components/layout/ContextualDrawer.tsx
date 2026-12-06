@@ -34,7 +34,7 @@ export const ContextualDrawer: React.FC = () => {
     saveGroup,
     saveKey,
     activePaneId,
-    setSettingsModalOpen,
+    setCurrentView,
   } = useAppStore();
 
   const keyFileInputRef = React.useRef<HTMLInputElement>(null);
@@ -624,7 +624,10 @@ export const ContextualDrawer: React.FC = () => {
                     (msg.content.includes('API Key') || msg.content.includes('Settings (Ctrl+,)')) && (
                       <button
                         type="button"
-                        onClick={() => setSettingsModalOpen(true)}
+                        onClick={() => {
+                          closeDrawer();
+                          setCurrentView('settings');
+                        }}
                         className="mt-2.5 px-2.5 py-1 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 rounded text-[11px] font-semibold transition-colors"
                       >
                         Open AI Provider Settings

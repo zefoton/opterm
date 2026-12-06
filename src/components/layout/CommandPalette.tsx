@@ -34,7 +34,6 @@ export const CommandPalette: React.FC = () => {
     snippets,
     openTerminalTab,
     setCurrentView,
-    setSettingsModalOpen,
     openDrawer,
     activePaneId,
   } = useAppStore();
@@ -170,7 +169,7 @@ export const CommandPalette: React.FC = () => {
       subtitle: 'Configure AI models, terminal fonts, and shortcuts',
       icon: Settings,
       action: () => {
-        setSettingsModalOpen(true);
+        setCurrentView('settings');
         setCommandPaletteOpen(false);
       },
     },
