@@ -1,5 +1,5 @@
 # OpTerm Technical & Architectural Manual
-### Version 1.0.2-no-sync &bull; Created & Engineered by Zefoton Technologies
+### Version 0.1.1 &bull; Created & Engineered by Zefoton Technologies
 
 ---
 

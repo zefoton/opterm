@@ -1,6 +1,6 @@
 [package]
 name = "opterm"
-version = "1.0.2-no-sync"
+version = "0.1.1"
 description = "The Modern SSH Client for Simple Operations by Zefoton Technologies"
 authors = ["Zefoton Technologies <support@zefoton.com>"]
 license = "GPL-3.0-only"
