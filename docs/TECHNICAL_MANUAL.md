@@ -62,6 +62,6 @@ All host profiles, credentials, SSH private keys, snippets, tunnels, and known h
 ---
 
 ## 4. Official Contact & License
-- **License**: MIT License
+- **License**: GNU General Public License v3.0 (GPL-3.0)
 - **Maintainer**: Zefoton Technologies (`support@zefoton.com`)
 - **Repository**: https://github.com/zefoton/opterm

@@ -4,6 +4,7 @@
   "version": "1.0.2-no-sync",
   "author": "Zefoton Technologies <support@zefoton.com>",
   "publisher": "Zefoton Technologies",
+  "license": "GPL-3.0-only",
   "type": "module",
   "scripts": {
     "dev": "vite",

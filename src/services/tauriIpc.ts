@@ -1148,6 +1148,22 @@ export const TauriIpcService = {
     throw new Error('Encrypted backup restore requires the native OpTerm runtime.');
   },
 
+  async readClipboardText(): Promise<string> {
+    if (isTauriEnv()) {
+      const { invoke } = await import('@tauri-apps/api/core');
+      return invoke<string>('read_clipboard_text');
+    }
+    return navigator.clipboard.readText();
+  },
+
+  async writeClipboardText(text: string): Promise<void> {
+    if (isTauriEnv()) {
+      const { invoke } = await import('@tauri-apps/api/core');
+      return invoke<void>('write_clipboard_text', { text });
+    }
+    return navigator.clipboard.writeText(text);
+  },
+
   async lookupDns(host: string, recordTypes: string[]): Promise<DnsRecordResult[]> {
     if (isTauriEnv()) {
       const { invoke } = await import('@tauri-apps/api/core');

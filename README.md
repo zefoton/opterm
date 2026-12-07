@@ -126,6 +126,20 @@ npm run tauri build -- --bundles nsis
 
 ---
 
+## Code Signing Policy
+
+Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+
+### Team Roles
+- **Committer**: `nafiurohman` (`nafiurohman25@gmail.com`) — Authorized to push code and create release tags (`v*`).
+- **Reviewer**: `nafiurohman` — Reviews source changes and build workflow integrity before tagging a release.
+- **Approver**: `nafiurohman` — Approves signing requests in SignPath before final release publication.
+
+### Privacy & Security Commitment
+This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. OpTerm operates 100% offline/local-first with zero telemetry; optional AI Assistant (BYOK) requests are sent only when explicitly triggered by the user using their own API key.
+
+---
+
 ## License & Authorship
-Licensed under the [MIT License](LICENSE).  
+Licensed under the [GNU General Public License v3.0 (GPL-3.0)](LICENSE).  
 Created & engineered by **Zefoton Technologies** (`support@zefoton.com`).

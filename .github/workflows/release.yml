@@ -1,0 +1,77 @@
+name: Release Windows NSIS (SignPath)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build Unsigned NSIS Installer
+    runs-on: windows-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Setup Rust Toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust Cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install Frontend Dependencies
+        run: npm ci
+
+      - name: Build Tauri NSIS Installer
+        run: npm run tauri build -- --bundles nsis
+
+      - name: Upload Unsigned NSIS Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: opterm-unsigned-nsis
+          path: src-tauri/target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+
+  sign:
+    name: Sign Installer via SignPath Foundation
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - name: Download Unsigned Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: opterm-unsigned-nsis
+          path: unsigned
+
+      - name: Submit Signing Request to SignPath
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          # TODO: Isi ketiga nilai berikut setelah pendaftaran SignPath Foundation disetujui
+          organization-id: "REPLACE_WITH_SIGNPATH_ORGANIZATION_ID"
+          project-slug: "opterm" # Sesuaikan dengan Project Slug di SignPath
+          signing-policy-slug: "release-signing" # Sesuaikan dengan Signing Policy Slug di SignPath
+          artifact-configuration-slug: "default" # Sesuaikan jika menggunakan Artifact Configuration khusus
+          github-artifact-name: "opterm-unsigned-nsis"
+          wait-for-completion: true
+          output-artifact-directory: "signed"
+
+      - name: Publish Signed Installer to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          files: |
+            signed/*-setup.exe
+          generate_release_notes: true

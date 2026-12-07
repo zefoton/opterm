@@ -48,6 +48,97 @@ fn terminal_close(pane_id: String, state: State<'_, AppServices>) -> Result<(), 
     Ok(())
 }
 
+#[tauri::command]
+fn read_clipboard_text() -> Result<String, String> {
+    #[cfg(target_os = "windows")]
+    {
+        use windows_sys::Win32::System::DataExchange::{
+            CloseClipboard, GetClipboardData, IsClipboardFormatAvailable, OpenClipboard,
+        };
+        use windows_sys::Win32::System::Memory::{GlobalLock, GlobalUnlock};
+
+        const CF_UNICODETEXT: u32 = 13;
+        unsafe {
+            if IsClipboardFormatAvailable(CF_UNICODETEXT) == 0 {
+                return Ok(String::new());
+            }
+            if OpenClipboard(std::ptr::null_mut()) == 0 {
+                return Err("Failed to open Windows clipboard".to_string());
+            }
+            let handle = GetClipboardData(CF_UNICODETEXT);
+            let mut result = String::new();
+            if !handle.is_null() {
+                let ptr = GlobalLock(handle as *mut std::ffi::c_void) as *const u16;
+                if !ptr.is_null() {
+                    let mut len = 0usize;
+                    while *ptr.add(len) != 0 {
+                        len += 1;
+                    }
+                    let slice = std::slice::from_raw_parts(ptr, len);
+                    result = String::from_utf16_lossy(slice);
+                    GlobalUnlock(handle as *mut std::ffi::c_void);
+                }
+            }
+            CloseClipboard();
+            Ok(result)
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        Ok(String::new())
+    }
+}
+
+#[tauri::command]
+fn write_clipboard_text(text: String) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        use windows_sys::Win32::Foundation::GlobalFree;
+        use windows_sys::Win32::System::DataExchange::{
+            CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData,
+        };
+        use windows_sys::Win32::System::Memory::{
+            GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE,
+        };
+
+        const CF_UNICODETEXT: u32 = 13;
+        let wide: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
+        let byte_len = wide.len() * std::mem::size_of::<u16>();
+
+        unsafe {
+            let hmem = GlobalAlloc(GMEM_MOVEABLE, byte_len);
+            if hmem.is_null() {
+                return Err("Failed to allocate clipboard memory".to_string());
+            }
+            let ptr = GlobalLock(hmem) as *mut u16;
+            if ptr.is_null() {
+                GlobalFree(hmem);
+                return Err("Failed to lock clipboard memory".to_string());
+            }
+            std::ptr::copy_nonoverlapping(wide.as_ptr(), ptr, wide.len());
+            GlobalUnlock(hmem);
+
+            if OpenClipboard(std::ptr::null_mut()) == 0 {
+                GlobalFree(hmem);
+                return Err("Failed to open Windows clipboard".to_string());
+            }
+            EmptyClipboard();
+            if SetClipboardData(CF_UNICODETEXT, hmem).is_null() {
+                CloseClipboard();
+                GlobalFree(hmem);
+                return Err("Failed to set Windows clipboard data".to_string());
+            }
+            CloseClipboard();
+            Ok(())
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = text;
+        Ok(())
+    }
+}
+
 // === Vault Commands ===
 #[tauri::command]
 async fn get_hosts(state: State<'_, AppServices>) -> Result<Vec<HostConfig>, String> {
@@ -874,7 +965,9 @@ pub fn run() {
             query_ai_agent
             ,terminal_get_snapshot,
             terminal_resize,
-            terminal_close
+            terminal_close,
+            read_clipboard_text,
+            write_clipboard_text
         ])
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { .. } = event {

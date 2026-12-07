@@ -337,7 +337,7 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
           if (e.type === 'keydown' && !e.repeat) {
             const selection = term.getSelection();
             if (selection) {
-              navigator.clipboard.writeText(selection).catch(() => {});
+              TauriIpcService.writeClipboardText(selection).catch(() => {});
             }
           }
           return false;
@@ -350,8 +350,7 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
             const now = Date.now();
             if (now - lastPasteTimeRef.current > 150) {
               lastPasteTimeRef.current = now;
-              navigator.clipboard
-                .readText()
+              TauriIpcService.readClipboardText()
                 .then((text) => {
                   if (text && termRef.current) {
                     termRef.current.paste(text);
@@ -1294,7 +1293,7 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
               type="button"
               onClick={() => {
                 const sel = termRef.current?.getSelection();
-                if (sel) navigator.clipboard.writeText(sel).catch(() => {});
+                if (sel) TauriIpcService.writeClipboardText(sel).catch(() => {});
                 setContextMenuPos(null);
               }}
               className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition-colors text-left cursor-pointer"
@@ -1309,8 +1308,7 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
             <button
               type="button"
               onClick={() => {
-                navigator.clipboard
-                  .readText()
+                TauriIpcService.readClipboardText()
                   .then((text) => {
                     if (text && termRef.current) termRef.current.paste(text);
                   })
@@ -1346,7 +1344,7 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
               onClick={() => {
                 const sel = termRef.current?.getSelection();
                 if (sel) {
-                  navigator.clipboard.writeText(`\`\`\`bash\n${sel}\n\`\`\``).catch(() => {});
+                  TauriIpcService.writeClipboardText(`\`\`\`bash\n${sel}\n\`\`\``).catch(() => {});
                 }
                 setContextMenuPos(null);
               }}

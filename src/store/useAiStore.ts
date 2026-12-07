@@ -187,7 +187,7 @@ export const useAiStore = create<AiState>((set, get) => ({
 
   copyActionCard: async (command: string) => {
     try {
-      await navigator.clipboard.writeText(command);
+      await TauriIpcService.writeClipboardText(command);
     } catch {
       // Fallback
       const ta = document.createElement('textarea');
