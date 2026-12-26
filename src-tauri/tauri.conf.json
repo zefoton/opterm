@@ -31,8 +31,7 @@
     "active": true,
     "targets": [
       "nsis",
-      "deb",
-      "appimage"
+      "deb"
     ],
     "publisher": "Zefoton Technologies",
     "copyright": "Copyright © 2026 Zefoton Technologies. All rights reserved.",

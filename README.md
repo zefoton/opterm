@@ -4,8 +4,8 @@
 
 <h1 align="center">OpTerm Desktop</h1>
 <p align="center">
-  <strong>Modern Offline-First SSH Client for Windows (x64)</strong><br />
-  Engineered by <strong>Zefoton Technologies</strong> &bull; Version <code>1.1.8</code> &bull; Licensed under <code>GPL-3.0</code>
+  <strong>Modern Offline-First SSH Client for Windows (x64) &amp; Linux (.deb)</strong><br />
+  Engineered by <strong>Zefoton Technologies</strong> &bull; Version <code>1.1.9</code> &bull; Licensed under <code>GPL-3.0</code>
 </p>
 
 ---
@@ -94,43 +94,44 @@ opterm/                              # Branch: opterm-desktop (GitLab) / main (G
 
 ---
 
-## Getting Started (Windows)
+## Getting Started (Windows & Linux)
 
 ### Prerequisites
-- **Windows 10 / 11 (x64)**
+- **Windows 10 / 11 (x64)** or **Linux (Ubuntu / Debian x64 with `libwebkit2gtk-4.1-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`, `libssl-dev`)**
 - **Node.js 18+** & **npm**
-- **Rust 1.80+** (`x86_64-pc-windows-gnullvm` or MSVC toolchain)
+- **Rust 1.80+**
 
 ### Development
-```powershell
+```bash
 npm install
 npm run dev         # Frontend only (Vite)
 npm run tauri dev   # Full Desktop app (Tauri v2 + Rust)
 ```
 
 ### Testing & Production Build
-```powershell
+```bash
 npm run build                        # TypeScript check + Vite bundle
 node --test tests/*.test.mjs         # Node.js test suite
-cd src-tauri; cargo test --quiet     # Rust backend tests
-cd ..; npx tauri build --bundles nsis
+cd src-tauri && cargo test --quiet   # Rust backend tests
+
+# Windows NSIS Installer
+npx tauri build --bundles nsis
+
+# Linux Debian Package
+npx tauri build --bundles deb
 ```
 
-Output installer: `src-tauri/target/release/bundle/nsis/OpTerm_1.1.8_x64-setup.exe`
+Output installers:
+- Windows: `src-tauri/target/release/bundle/nsis/OpTerm_1.1.9_x64-setup.exe`
+- Linux: `src-tauri/target/release/bundle/deb/OpTerm_1.1.9_amd64.deb`
 
 ---
 
-## Code Signing Policy
+## Privacy, Security & AI Disclaimer
 
-Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
-
-### Team Roles
-- **Committer**: `zefonafi` (`nafiurohman25@gmail.com`) — Authorized to push code and create release tags (`v*`).
-- **Reviewer**: `zefonafi` — Reviews source changes and build workflow integrity before tagging a release.
-- **Approver**: `zefonafi` — Approves signing requests in SignPath before final release publication.
-
-### Privacy & Security Commitment
 This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. OpTerm operates 100% offline/local-first with zero telemetry; optional AI Assistant (BYOK) requests are sent only when explicitly triggered by the user using their own API key.
+
+> **Disclaimer:** OpTerm (Desktop, Mobile, and Web) is developed with AI assistance. All source code is open-source under GPL-3.0 so users can audit and verify the implementation before deploying in production environments.
 
 ---
 
