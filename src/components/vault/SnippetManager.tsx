@@ -115,7 +115,7 @@ export const SnippetManager: React.FC = () => {
   };
 
   const copyCommand = (id: string, cmd: string) => {
-    navigator.clipboard.writeText(cmd);
+    TauriIpcService.writeClipboardText(cmd).catch(() => {});
     setCopiedId(id);
     setTimeout(() => setCopiedId(null), 1500);
   };

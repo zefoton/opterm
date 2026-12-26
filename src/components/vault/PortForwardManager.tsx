@@ -13,9 +13,13 @@ import {
   Server,
   Globe,
   Shield,
+  Copy,
+  Check,
+  ExternalLink,
 } from 'lucide-react';
 import type { PortForwardRule } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
+import { TauriIpcService } from '../../services/tauriIpc';
 import { ServerSelectDropdown } from '../common/ServerSelectDropdown';
 
 export const PortForwardManager: React.FC = () => {
@@ -32,6 +36,16 @@ export const PortForwardManager: React.FC = () => {
   const [formRemotePort, setFormRemotePort] = useState<string>('80');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [copiedRuleId, setCopiedRuleId] = useState<string | null>(null);
+
+  const handleCopyEndpoint = (rule: PortForwardRule) => {
+    const addr = rule.forwardType === 'local'
+      ? `http://127.0.0.1:${rule.localPort}`
+      : `127.0.0.1:${rule.localPort}`;
+    TauriIpcService.writeClipboardText(addr).catch(() => {});
+    setCopiedRuleId(rule.id);
+    setTimeout(() => setCopiedRuleId(null), 1500);
+  };
 
   const isLocalPortEmpty = formLocalPort.trim() === '';
   const isRemotePortEmpty = formType !== 'dynamic' && formRemotePort.trim() === '';
@@ -198,8 +212,27 @@ export const PortForwardManager: React.FC = () => {
                   </div>
 
                   {/* Tunnel endpoints */}
-                  <div className="flex items-center space-x-2 text-xs font-mono text-slate-300">
+                  <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-slate-300">
                     <span className="text-emerald-400">127.0.0.1:{rule.localPort}</span>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyEndpoint(rule)}
+                      className="p-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors cursor-pointer"
+                      title="Copy Local Address"
+                    >
+                      {copiedRuleId === rule.id ? <Check size={11} className="text-emerald-400" /> : <Copy size={11} />}
+                    </button>
+                    {rule.active && rule.forwardType === 'local' && (
+                      <button
+                        type="button"
+                        onClick={() => TauriIpcService.openExternalUrl(`http://127.0.0.1:${rule.localPort}`).catch(() => {})}
+                        className="inline-flex items-center space-x-1 px-2 py-0.5 rounded bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-[10px] font-sans font-medium transition-colors cursor-pointer"
+                        title={`Open http://127.0.0.1:${rule.localPort} in default browser`}
+                      >
+                        <ExternalLink size={10} />
+                        <span>Open in Browser</span>
+                      </button>
+                    )}
                     <ArrowRight size={13} className="text-slate-500" />
                     <span className="text-white">
                       {rule.forwardType === 'dynamic'

@@ -5,7 +5,6 @@ import {
   SnippetItem,
   PortForwardRule,
   KnownHostItem,
-  DeviceIdentity,
   AppSettings,
   AttachedPaneBuffer,
   SftpItem,
@@ -83,14 +82,10 @@ const virtualPtys = new Map<string, SimPty>();
 export const TauriIpcService = {
   // === System Shell & External Browser ===
   async openExternalUrl(url: string): Promise<void> {
-    try {
-      if (isTauriEnv()) {
-        const { open } = await import('@tauri-apps/plugin-shell');
-        await open(url);
-        return;
-      }
-    } catch (e) {
-      console.warn('[TauriIpcService] plugin-shell open failed, falling back to window.open', e);
+    if (isTauriEnv()) {
+      const { invoke } = await import('@tauri-apps/api/core');
+      await invoke<void>('open_external_url', { url });
+      return;
     }
     window.open(url, '_blank', 'noopener,noreferrer');
   },
@@ -384,80 +379,6 @@ export const TauriIpcService = {
     storageSet('is_onboarded', onboarded);
   },
 
-  // === P2P Device Identity & Sync Commands ===
-  async getDeviceIdentity(): Promise<DeviceIdentity> {
-    if (isTauriEnv()) {
-      const { invoke } = await import('@tauri-apps/api/core');
-      return invoke<DeviceIdentity>('get_device_identity');
-    }
-    return {
-      deviceId: 'OPT-WEB-DEMO',
-      deviceName: 'Browser-Client',
-      deviceType: 'desktop',
-      platform: 'windows',
-      ipAddress: '127.0.0.1',
-      pairedAt: new Date().toISOString(),
-      lastSeen: new Date().toISOString(),
-      status: 'connected',
-    };
-  },
-
-  async updateDeviceName(newName: string): Promise<void> {
-    if (isTauriEnv()) {
-      const { invoke } = await import('@tauri-apps/api/core');
-      return invoke('update_device_name', { newName });
-    }
-  },
-
-  async getPairedDevices(): Promise<DeviceIdentity[]> {
-    if (isTauriEnv()) {
-      const { invoke } = await import('@tauri-apps/api/core');
-      return invoke<DeviceIdentity[]>('get_paired_devices');
-    }
-    return storageGet<DeviceIdentity[]>('paired_devices', []);
-  },
-
-  async savePairedDevice(device: DeviceIdentity): Promise<void> {
-    if (isTauriEnv()) {
-      const { invoke } = await import('@tauri-apps/api/core');
-      return invoke('save_paired_device', { device });
-    }
-    const list = storageGet<DeviceIdentity[]>('paired_devices', []);
-    const idx = list.findIndex((d) => d.deviceId === device.deviceId);
-    if (idx >= 0) list[idx] = device;
-    else list.push(device);
-    storageSet('paired_devices', list);
-  },
-
-  async deletePairedDevice(deviceId: string): Promise<void> {
-    if (isTauriEnv()) {
-      const { invoke } = await import('@tauri-apps/api/core');
-      return invoke('delete_paired_device', { deviceId });
-    }
-    const list = storageGet<DeviceIdentity[]>('paired_devices', []);
-    storageSet('paired_devices', list.filter((d) => d.deviceId !== deviceId));
-  },
-
-  async generateSyncOtp(): Promise<string> {
-    if (isTauriEnv()) {
-      const { invoke } = await import('@tauri-apps/api/core');
-      return invoke<string>('generate_sync_otp');
-    }
-    return Math.floor(100000 + Math.random() * 900000).toString();
-  },
-
-  async getLocalSyncNetworkInfo(): Promise<{ ip: string; port: number; bind_address: string }> {
-    if (isTauriEnv()) {
-      const { invoke } = await import('@tauri-apps/api/core');
-      return invoke<{ ip: string; port: number; bind_address: string }>('get_local_sync_network_info');
-    }
-    return {
-      ip: '192.168.1.100',
-      port: 42880,
-      bind_address: '0.0.0.0:42880',
-    };
-  },
-
   async getAppVersion(): Promise<string> {
     if (isTauriEnv()) {
       const { invoke } = await import('@tauri-apps/api/core');
@@ -465,57 +386,6 @@ export const TauriIpcService = {
     }
     const { APP_VERSION } = await import('../version');
     return APP_VERSION;
-  },
-
-  async startSyncServer(port: number, otp: string): Promise<string> {
-    if (isTauriEnv()) {
-      const { invoke } = await import('@tauri-apps/api/core');
-      return invoke<string>('start_sync_server', { port, otp });
-    }
-    return 'Mock sync server running';
-  },
-
-  async stopSyncServer(): Promise<void> {
-    if (isTauriEnv()) {
-      const { invoke } = await import('@tauri-apps/api/core');
-      return invoke('stop_sync_server');
-    }
-  },
-
-  async syncClientProbe(targetAddress: string): Promise<{
-    success: boolean;
-    message: string;
-    receiver_id: string;
-    receiver_name: string;
-  }> {
-    if (isTauriEnv()) {
-      const { invoke } = await import('@tauri-apps/api/core');
-      return invoke('sync_client_probe', { targetAddress });
-    }
-    return {
-      success: true,
-      message: 'Mock Probe Ready',
-      receiver_id: 'OPT-PROBE',
-      receiver_name: 'Mock Remote Device',
-    };
-  },
-
-  async syncClientCommit(targetAddress: string, otp: string): Promise<{
-    success: boolean;
-    message: string;
-    receiver_id: string;
-    receiver_name: string;
-  }> {
-    if (isTauriEnv()) {
-      const { invoke } = await import('@tauri-apps/api/core');
-      return invoke('sync_client_commit', { targetAddress, otp });
-    }
-    return {
-      success: true,
-      message: 'Mock Sync Commit Successful',
-      receiver_id: 'OPT-PROBE',
-      receiver_name: 'Mock Remote Device',
-    };
   },
 
   // === Terminal & SSH Commands ===
@@ -1146,6 +1016,117 @@ export const TauriIpcService = {
       return invoke<number>('import_encrypted_backup', { archiveBase64, passphrase });
     }
     throw new Error('Encrypted backup restore requires the native OpTerm runtime.');
+  },
+
+  // === Wi-Fi Direct QR Sync ===
+  async startWifiSync(): Promise<import('../types').WifiSyncStatus> {
+    if (isTauriEnv()) {
+      const { invoke } = await import('@tauri-apps/api/core');
+      return invoke<import('../types').WifiSyncStatus>('start_wifi_sync');
+    }
+    throw new Error('Wi-Fi Direct Sync requires the native OpTerm runtime.');
+  },
+
+  async stopWifiSync(): Promise<void> {
+    if (isTauriEnv()) {
+      const { invoke } = await import('@tauri-apps/api/core');
+      return invoke<void>('stop_wifi_sync');
+    }
+  },
+
+  async getWifiSyncStatus(): Promise<import('../types').WifiSyncStatus> {
+    if (isTauriEnv()) {
+      const { invoke } = await import('@tauri-apps/api/core');
+      return invoke<import('../types').WifiSyncStatus>('get_wifi_sync_status');
+    }
+    return { active: false, host: '', port: 0, pin: '', qrPayload: '', expiresAt: '', lastMergedCount: 0 };
+  },
+
+  async joinWifiSync(qrJson: string): Promise<number> {
+    if (isTauriEnv()) {
+      const { invoke } = await import('@tauri-apps/api/core');
+      return invoke<number>('join_wifi_sync', { qrJson });
+    }
+    throw new Error('Wi-Fi Direct Sync requires the native OpTerm runtime.');
+  },
+
+  async joinWifiSyncPin(endpoint: string, pin: string): Promise<number> {
+    if (isTauriEnv()) {
+      const { invoke } = await import('@tauri-apps/api/core');
+      return invoke<number>('join_wifi_sync_pin', { endpoint, pin });
+    }
+    throw new Error('Wi-Fi Direct Sync requires the native OpTerm runtime.');
+  },
+
+  async getDeviceIdentity(): Promise<import('../types').DeviceIdentity> {
+    if (isTauriEnv()) {
+      const { invoke } = await import('@tauri-apps/api/core');
+      return invoke<import('../types').DeviceIdentity>('get_device_identity');
+    }
+    return { deviceId: 'web-preview', deviceName: 'Web Preview', platform: 'web' };
+  },
+
+  async updateDeviceName(deviceName: string): Promise<import('../types').DeviceIdentity> {
+    if (isTauriEnv()) {
+      const { invoke } = await import('@tauri-apps/api/core');
+      return invoke<import('../types').DeviceIdentity>('update_device_name', { deviceName });
+    }
+    return { deviceId: 'web-preview', deviceName, platform: 'web' };
+  },
+
+  async getLinkedDevices(): Promise<import('../types').LinkedDeviceItem[]> {
+    if (isTauriEnv()) {
+      const { invoke } = await import('@tauri-apps/api/core');
+      return invoke<import('../types').LinkedDeviceItem[]>('get_linked_devices');
+    }
+    return [];
+  },
+
+  async deleteLinkedDevice(deviceId: string): Promise<void> {
+    if (isTauriEnv()) {
+      const { invoke } = await import('@tauri-apps/api/core');
+      return invoke<void>('delete_linked_device', { deviceId });
+    }
+  },
+
+  async checkLinkedDevice(deviceId: string): Promise<import('../types').LinkedDeviceCheckResult> {
+    if (isTauriEnv()) {
+      const { invoke } = await import('@tauri-apps/api/core');
+      return invoke<import('../types').LinkedDeviceCheckResult>('check_linked_device', { deviceId });
+    }
+    throw new Error('Linked Devices requires native runtime.');
+  },
+
+  async syncWithLinkedDevice(deviceId: string): Promise<number> {
+    if (isTauriEnv()) {
+      const { invoke } = await import('@tauri-apps/api/core');
+      return invoke<number>('sync_with_linked_device', { deviceId });
+    }
+    throw new Error('Linked Devices requires native runtime.');
+  },
+
+  async allowFirewallAccess(): Promise<string> {
+    if (isTauriEnv()) {
+      const { invoke } = await import('@tauri-apps/api/core');
+      return invoke<string>('allow_firewall_access');
+    }
+    return 'Firewall rule only applies to native Desktop runtime.';
+  },
+
+  async listenVaultSynced(callback: (mergedCount: number) => void): Promise<() => void> {
+    if (isTauriEnv()) {
+      const { listen } = await import('@tauri-apps/api/event');
+      return listen<number>('vault-synced', (e) => callback(e.payload));
+    }
+    return () => {};
+  },
+
+  async listenOptermDeepLink(callback: (url: string) => void): Promise<() => void> {
+    if (isTauriEnv()) {
+      const { listen } = await import('@tauri-apps/api/event');
+      return listen<string>('opterm-deep-link', (e) => callback(e.payload));
+    }
+    return () => {};
   },
 
   async readClipboardText(): Promise<string> {

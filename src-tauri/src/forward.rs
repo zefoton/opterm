@@ -243,7 +243,17 @@ impl ForwardManager {
             cmd.arg("-o").arg("BatchMode=yes");
         }
 
-        cmd.arg(format!("{}@{}", host.username, host.hostname));
+        let clean_user = host.username.trim();
+        let clean_host = host.hostname.trim();
+        if clean_user.starts_with('-')
+            || clean_host.starts_with('-')
+            || clean_user.chars().any(char::is_whitespace)
+            || clean_host.chars().any(char::is_whitespace)
+        {
+            bail!("Invalid SSH username or hostname");
+        }
+
+        cmd.arg("--").arg(format!("{}@{}", clean_user, clean_host));
         cmd.stdin(std::process::Stdio::null());
         cmd.stdout(std::process::Stdio::piped());
         cmd.stderr(std::process::Stdio::piped());

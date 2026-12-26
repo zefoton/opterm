@@ -119,8 +119,18 @@ impl SftpManager {
             cmd.arg("-o").arg("BatchMode=yes");
         }
 
-        let target = format!("{}@{}", host.username, host.hostname);
-        cmd.arg(target);
+        let clean_user = host.username.trim();
+        let clean_host = host.hostname.trim();
+        if clean_user.starts_with('-')
+            || clean_host.starts_with('-')
+            || clean_user.chars().any(char::is_whitespace)
+            || clean_host.chars().any(char::is_whitespace)
+        {
+            bail!("Invalid SSH username or hostname");
+        }
+
+        let target = format!("{}@{}", clean_user, clean_host);
+        cmd.arg("--").arg(target);
 
         Ok((cmd, temp_key_file))
     }

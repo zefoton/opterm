@@ -15,6 +15,7 @@ import {
   Lock,
 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
+import { TauriIpcService } from '../../services/tauriIpc';
 import { TERMINAL_THEMES } from '../../themes/terminalThemes';
 import logoImg from '../../assets/logo.png';
 
@@ -31,11 +32,6 @@ export const OnboardingWizard: React.FC = () => {
   const [selectedTheme, setSelectedTheme] = useState(settings.theme || 'opterm');
   const [selectedFontSize, setSelectedFontSize] = useState(settings.fontSize || 14);
   const [fontFamily, setFontFamily] = useState(settings.fontFamily || 'Consolas');
-  const [workspacePath, setWorkspacePath] = useState(
-    typeof window !== 'undefined' && navigator.userAgent.includes('Windows')
-      ? 'C:\\Users\\Workspace'
-      : '/home/user/workspace'
-  );
 
   const handleFinish = async () => {
     await saveSettings({
@@ -290,24 +286,12 @@ export const OnboardingWizard: React.FC = () => {
                     className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
                   >
                     <option value="Consolas">Consolas (Default)</option>
-                    <option value="'Fira Code', monospace">Fira Code</option>
-                    <option value="'JetBrains Mono', monospace">JetBrains Mono</option>
-                    <option value="'Cascadia Code', monospace">Cascadia Code</option>
-                    <option value="monospace">Standard Monospace</option>
+                    <option value="Cascadia Code">Cascadia Code</option>
+                    <option value="Fira Code">Fira Code</option>
+                    <option value="JetBrains Mono">JetBrains Mono</option>
+                    <option value="Source Code Pro">Source Code Pro</option>
+                    <option value="Courier New">Courier New</option>
                   </select>
-                </div>
-
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                    Default Workstation Workspace Path
-                  </label>
-                  <input
-                    type="text"
-                    value={workspacePath}
-                    onChange={(e) => setWorkspacePath(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 font-mono"
-                    placeholder="Local directory for SFTP sync"
-                  />
                 </div>
               </div>
             </div>
@@ -516,7 +500,14 @@ export const OnboardingWizard: React.FC = () => {
                     <div>
                       <p className="font-semibold text-slate-200">3. Hak Subjek Data &amp; Kontak Resmi</p>
                       <p className="mt-1">
-                        Pengguna memiliki hak penuh untuk mengekspor atau menghapus basis data lokal kapan saja. Hubungi kontak resmi pengembang melalui email: <strong className="text-emerald-400">support@zefoton.com</strong>.
+                        Pengguna memiliki hak penuh untuk mengekspor atau menghapus basis data lokal kapan saja. Hubungi kontak resmi pengembang melalui email:{' '}
+                        <button
+                          type="button"
+                          onClick={() => TauriIpcService.openExternalUrl('mailto:support@zefoton.com').catch(() => {})}
+                          className="text-emerald-400 hover:text-emerald-300 underline font-semibold cursor-pointer"
+                        >
+                          support@zefoton.com
+                        </button>.
                       </p>
                     </div>
                   </div>
@@ -574,7 +565,14 @@ export const OnboardingWizard: React.FC = () => {
                     <div>
                       <p className="font-semibold text-slate-200">3. Official Contact</p>
                       <p className="mt-1">
-                        For inquiries or assistance, contact Zefoton Technologies at <strong className="text-emerald-400">support@zefoton.com</strong>.
+                        For inquiries or assistance, contact Zefoton Technologies at{' '}
+                        <button
+                          type="button"
+                          onClick={() => TauriIpcService.openExternalUrl('mailto:support@zefoton.com').catch(() => {})}
+                          className="text-emerald-400 hover:text-emerald-300 underline font-semibold cursor-pointer"
+                        >
+                          support@zefoton.com
+                        </button>.
                       </p>
                     </div>
                   </div>

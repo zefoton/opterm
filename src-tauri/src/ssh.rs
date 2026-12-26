@@ -8,9 +8,8 @@ use anyhow::{bail, Result};
 use tauri::{AppHandle, Emitter};
 use tokio::sync::mpsc;
 
-use crate::models::HostConfig;
+use crate::models::{HostConfig, KnownHostItem};
 use crate::vault::VaultManager;
-use crate::terminal::TerminalManager;
 
 pub enum RemoteControlMsg {
     Data(Vec<u8>),
@@ -32,15 +31,67 @@ pub struct PaneSession {
     pub rows: u16,
 }
 
-struct OptermSshHandler;
+struct OptermSshHandler {
+    hostname: String,
+    port: u16,
+    vault: Arc<VaultManager>,
+    app_handle: AppHandle,
+    status_event: String,
+    mismatch_json: Arc<Mutex<Option<String>>>,
+}
 
 impl russh::client::Handler for OptermSshHandler {
     type Error = russh::Error;
 
     async fn check_server_key(
         &mut self,
-        _server_public_key: &russh::keys::PublicKeyOrCertificate,
+        server_public_key: &russh::keys::PublicKeyOrCertificate,
     ) -> Result<bool, Self::Error> {
+        let (fp, key_type) = match server_public_key {
+            russh::keys::PublicKeyOrCertificate::PublicKey { key: pk, .. } => (
+                pk.fingerprint(russh::keys::HashAlg::Sha256).to_string(),
+                pk.algorithm().as_str().to_uppercase(),
+            ),
+            russh::keys::PublicKeyOrCertificate::Certificate(cert) => {
+                let kd = cert.public_key();
+                (
+                    kd.fingerprint(russh::keys::HashAlg::Sha256).to_string(),
+                    kd.algorithm().as_str().to_uppercase(),
+                )
+            }
+        };
+
+        let known = self.vault.get_known_hosts().await;
+        if let Some(existing) = known.into_iter().find(|k| {
+            k.hostname.eq_ignore_ascii_case(&self.hostname)
+                && k.port == self.port
+                && k.key_type.eq_ignore_ascii_case(&key_type)
+        }) {
+            if existing.trusted && existing.fingerprint == fp {
+                return Ok(true);
+            }
+            let payload = serde_json::json!({
+                "hostname": self.hostname,
+                "port": self.port,
+                "keyType": key_type,
+                "expectedFingerprint": existing.fingerprint,
+                "actualFingerprint": fp,
+            });
+            *self.mismatch_json.lock() = Some(payload.to_string());
+            return Ok(false);
+        }
+
+        // Trust-On-First-Use (TOFU): record authentic server fingerprint in Vault
+        let new_kh = KnownHostItem {
+            id: format!("kh-{}-{}-{}", self.hostname, self.port, key_type.to_lowercase()),
+            hostname: self.hostname.clone(),
+            port: self.port,
+            key_type,
+            fingerprint: fp,
+            trusted: true,
+            first_seen: chrono::Utc::now().to_rfc3339(),
+        };
+        let _ = self.vault.save_known_host(new_kh).await;
         Ok(true)
     }
 }
@@ -48,17 +99,14 @@ impl russh::client::Handler for OptermSshHandler {
 pub struct SshManager {
     app_handle: AppHandle,
     vault: Arc<VaultManager>,
-    #[allow(dead_code)]
-    terminal: TerminalManager,
     panes: Arc<Mutex<HashMap<String, PaneSession>>>,
 }
 
 impl SshManager {
-    pub fn new(app_handle: AppHandle, vault: Arc<VaultManager>, terminal: TerminalManager) -> Self {
+    pub fn new(app_handle: AppHandle, vault: Arc<VaultManager>) -> Self {
         Self {
             app_handle,
             vault,
-            terminal,
             panes: Arc::new(Mutex::new(HashMap::new())),
         }
     }
@@ -399,14 +447,30 @@ async fn run_pure_rust_ssh_session(
     });
 
     let addr = format!("{}:{}", host.hostname.trim(), host.port);
-    let connect_fut = russh::client::connect(config, addr.as_str(), OptermSshHandler);
+    let mismatch_json = Arc::new(Mutex::new(None));
+    let ssh_handler = OptermSshHandler {
+        hostname: host.hostname.trim().to_string(),
+        port: host.port,
+        vault: vault.clone(),
+        app_handle: app_handle.clone(),
+        status_event: status_event.clone(),
+        mismatch_json: mismatch_json.clone(),
+    };
+    let connect_fut = russh::client::connect(config, addr.as_str(), ssh_handler);
     let mut handle = match tokio::time::timeout(Duration::from_secs(12), connect_fut).await {
         Ok(Ok(h)) => h,
         Ok(Err(e)) => {
-            let _ = app_handle.emit(
-                &status_event,
-                format!("error:Unable to establish SSH connection to {}: {}", addr, e),
-            );
+            if let Some(json_str) = mismatch_json.lock().take() {
+                let _ = app_handle.emit(
+                    &status_event,
+                    format!("error:FINGERPRINT_CHANGED|{}", json_str),
+                );
+            } else {
+                let _ = app_handle.emit(
+                    &status_event,
+                    format!("error:Unable to establish SSH connection to {}: {}", addr, e),
+                );
+            }
             cleanup_remote_session(&panes, &pane_id);
             return;
         }

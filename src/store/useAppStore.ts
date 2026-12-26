@@ -59,6 +59,10 @@ interface AppState {
   selectedSftpHostId: string | null;
   setSelectedSftpHostId: (id: string | null) => void;
 
+  // Wi-Fi Sync Listener indicator
+  syncListenerActive: boolean;
+  setSyncListenerActive: (active: boolean) => void;
+
   // Terminal Tabs & Panes
   tabs: TerminalTab[];
   activeTabId: string | null;
@@ -169,6 +173,9 @@ export const useAppStore = create<AppState>((set, get) => ({
   selectedSftpHostId: null,
   setSelectedSftpHostId: (id) => set({ selectedSftpHostId: id }),
 
+  syncListenerActive: false,
+  setSyncListenerActive: (active) => set({ syncListenerActive: active }),
+
   tabs: [],
   activeTabId: null,
   activePaneId: null,
@@ -226,6 +233,10 @@ export const useAppStore = create<AppState>((set, get) => ({
             f.id === ruleId ? { ...f, active: false, status: 'stopped' } : f
           ),
         }));
+      }).catch(() => {});
+
+      TauriIpcService.listenVaultSynced(() => {
+        get().reloadAllVaultData().catch(() => {});
       }).catch(() => {});
 
       // Offline-first build: no automatic remote update polling

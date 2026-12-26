@@ -8,12 +8,14 @@ import {
   ArrowRightLeft,
   ShieldCheck,
   Activity,
+  Layers,
+  Smartphone,
 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { AppView } from '../../types';
 
 export const Sidebar: React.FC = () => {
-  const { currentView, setCurrentView } = useAppStore();
+  const { currentView, setCurrentView, syncListenerActive } = useAppStore();
 
   const navItems: {
     id: AppView;
@@ -21,6 +23,7 @@ export const Sidebar: React.FC = () => {
     icon: React.FC<{ className?: string }>;
   }[] = [
       { id: 'hosts', label: 'Hosts & Groups', icon: Server },
+      { id: 'workspaces', label: 'Workspaces', icon: Layers },
       { id: 'terminals', label: 'Active Terminal', icon: Terminal },
       { id: 'sftp', label: 'SFTP Manager', icon: FolderGit2 },
       { id: 'keys', label: 'SSH Keychain', icon: KeyRound },
@@ -28,6 +31,7 @@ export const Sidebar: React.FC = () => {
       { id: 'forwards', label: 'Port Forwarding', icon: ArrowRightLeft },
       { id: 'net_tools', label: 'Network Tools', icon: Activity },
       { id: 'known_hosts', label: 'Known Hosts', icon: ShieldCheck },
+      { id: 'linked_devices', label: 'Linked Devices', icon: Smartphone },
     ];
 
   return (
@@ -62,6 +66,12 @@ export const Sidebar: React.FC = () => {
                 className={`w-4 h-4 transition-transform duration-150 group-hover:scale-105 ${isActive ? 'text-emerald-400' : ''
                   }`}
               />
+              {item.id === 'linked_devices' && syncListenerActive && (
+                <span
+                  title="Sync Listener Active (Port 42890)"
+                  className="absolute top-1 right-1 w-2 h-2 rounded-full bg-emerald-400 ring-2 ring-slate-950"
+                />
+              )}
 
               {/* Hover Tooltip */}
               <span className="pointer-events-none fixed left-12 px-2.5 py-1 rounded-md bg-slate-900 border border-slate-700 text-white text-xs font-medium whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity shadow-xl z-50">

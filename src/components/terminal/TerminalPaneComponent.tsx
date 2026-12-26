@@ -25,6 +25,8 @@ import {
   ChevronDown,
   FileCode,
   Download,
+  ExternalLink,
+  Link2,
 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { useAiStore } from '../../store/useAiStore';
@@ -56,7 +58,9 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
   const [searchMatchCase, setSearchMatchCase] = useState(false);
 
   // Custom BDS Context Menu state (Right click)
-  const [contextMenuPos, setContextMenuPos] = useState<{ x: number; y: number } | null>(null);
+  const [contextMenuPos, setContextMenuPos] = useState<{ x: number; y: number; linkUrl?: string } | null>(null);
+  const hoveredLinkUrlRef = useRef<string | null>(null);
+  const [hoveredLinkBadge, setHoveredLinkBadge] = useState<string | null>(null);
 
   // SSH Seamless Auto-reconnection state
   const [autoReconnectSec, setAutoReconnectSec] = useState<number | null>(null);
@@ -169,6 +173,13 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
   const [dismissedError, setDismissedError] = useState(false);
   const [isSavingRetry, setIsSavingRetry] = useState(false);
   const [knownHostPrompt, setKnownHostPrompt] = useState<KnownHostItem | null>(null);
+  const [fingerprintMismatch, setFingerprintMismatch] = useState<{
+    hostname: string;
+    port: number;
+    keyType: string;
+    expectedFingerprint: string;
+    actualFingerprint: string;
+  } | null>(null);
 
   // Sync state when host changes
   useEffect(() => {
@@ -179,6 +190,7 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
       setRetryPort(host.port || 22);
       setLastError(null);
       setDismissedError(false);
+      setFingerprintMismatch(null);
     }
   }, [host]);
 
@@ -223,7 +235,7 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
     term.loadAddon(searchAddon);
     searchAddonRef.current = searchAddon;
 
-    // Register Link Provider: Ctrl+Click or Cmd+Click to open URL in default browser
+    // Register Link Provider: Direct Left-Click (when not selecting) or Ctrl/Cmd+Click to open URL in default browser
     term.registerLinkProvider({
       provideLinks(bufferLineNumber, callback) {
         const line = term.buffer.active.getLine(bufferLineNumber - 1);
@@ -232,8 +244,7 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
           return;
         }
         const text = line.translateToString(true);
-        // Match standard web URLs, ip:port, and localhost links
-        const urlRegex = /(?:https?:\/\/|localhost:|\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}:)[^\s<>"'`)\]}]+/gi;
+        const urlRegex = /(?:https?:\/\/|www\.|localhost:\d+|\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+|\/))[^\s<>"'`\x00-\x1f]+/gi;
         const matches: Array<{
           startIndex: number;
           length: number;
@@ -242,13 +253,22 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
 
         let match: RegExpExecArray | null;
         while ((match = urlRegex.exec(text)) !== null) {
-          const rawUrl = match[0];
-          const cleanUrl = rawUrl.replace(/[.,;:!?]+$/, '');
-          const targetUrl = /^https?:\/\//i.test(cleanUrl) ? cleanUrl : `http://${cleanUrl}`;
+          let cleanUrl = match[0].replace(/[.,;:!?]+$/, '');
+          while (cleanUrl.endsWith(')') && (cleanUrl.match(/\(/g)?.length || 0) < (cleanUrl.match(/\)/g)?.length || 0)) {
+            cleanUrl = cleanUrl.slice(0, -1);
+          }
+          while (cleanUrl.endsWith(']') && (cleanUrl.match(/\[/g)?.length || 0) < (cleanUrl.match(/\]/g)?.length || 0)) {
+            cleanUrl = cleanUrl.slice(0, -1);
+          }
+          if (!cleanUrl) continue;
+          const targetUrl = /^https?:\/\//i.test(cleanUrl) ? cleanUrl : `https://${cleanUrl}`;
+          const finalUrl = /^(?:localhost|\d{1,3}\.)/i.test(cleanUrl) && !/^https?:\/\//i.test(cleanUrl)
+            ? `http://${cleanUrl}`
+            : targetUrl;
           matches.push({
             startIndex: match.index + 1,
             length: cleanUrl.length,
-            url: targetUrl,
+            url: finalUrl,
           });
         }
 
@@ -263,18 +283,19 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
             end: { x: m.startIndex + m.length - 1, y: bufferLineNumber },
           },
           text: m.url,
-          activate(event: MouseEvent, text: string) {
-            // Require Ctrl or Meta key to open external URL (standard terminal behavior)
-            if (event.ctrlKey || event.metaKey) {
-              TauriIpcService.openExternalUrl(text).catch(() => {});
+          activate(event: MouseEvent, linkText: string) {
+            if (event.button === 0 && !term.hasSelection()) {
+              TauriIpcService.openExternalUrl(linkText).catch(() => {});
             }
           },
-          hover(event: MouseEvent) {
-            if (event.ctrlKey || event.metaKey) {
-              term.element?.style.setProperty('cursor', 'pointer');
-            }
+          hover(_event: MouseEvent, linkText: string) {
+            hoveredLinkUrlRef.current = linkText;
+            setHoveredLinkBadge(linkText);
+            term.element?.style.setProperty('cursor', 'pointer');
           },
           leave() {
+            hoveredLinkUrlRef.current = null;
+            setHoveredLinkBadge(null);
             term.element?.style.removeProperty('cursor');
           },
         }));
@@ -491,7 +512,20 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
           const detail = status.startsWith('error:')
             ? status.slice(6).trim()
             : 'SSH session encountered an error or failed to authenticate';
-          setLastError(detail);
+          if (detail.startsWith('FINGERPRINT_CHANGED|')) {
+            try {
+              const parsed = JSON.parse(detail.slice('FINGERPRINT_CHANGED|'.length));
+              setFingerprintMismatch(parsed);
+              setLastError(
+                `The ${parsed.keyType} fingerprint for ${parsed.hostname}:${parsed.port} has changed.`
+              );
+            } catch {
+              setLastError(detail);
+            }
+          } else {
+            setFingerprintMismatch(null);
+            setLastError(detail);
+          }
         }
       });
 
@@ -724,17 +758,19 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
 
   const handleTrustHostKey = async () => {
     if (!host) return;
+    const target = fingerprintMismatch;
     const newKnownHost: KnownHostItem = {
-      id: `kh-${Date.now()}`,
-      hostname: host.hostname,
-      port: host.port,
-      keyType: 'ED25519',
-      fingerprint: `SHA256:${Date.now().toString(36)}optermhostkey`,
+      id: `kh-${host.hostname}-${host.port}-${(target?.keyType || 'ED25519').toLowerCase()}`,
+      hostname: target?.hostname || host.hostname,
+      port: target?.port || host.port,
+      keyType: target?.keyType || knownHostPrompt?.keyType || 'ED25519',
+      fingerprint: target?.actualFingerprint || knownHostPrompt?.fingerprint || '',
       trusted: true,
       firstSeen: new Date().toISOString(),
     };
     await saveKnownHost(newKnownHost);
     setKnownHostPrompt(null);
+    setFingerprintMismatch(null);
     handleReconnect();
   };
 
@@ -872,7 +908,11 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
         onContextMenu={(e) => {
           e.preventDefault();
           e.stopPropagation();
-          setContextMenuPos({ x: e.clientX, y: e.clientY });
+          setContextMenuPos({
+            x: e.clientX,
+            y: e.clientY,
+            linkUrl: hoveredLinkUrlRef.current || undefined,
+          });
         }}
         className="relative flex-1 w-full overflow-hidden"
       >
@@ -964,8 +1004,91 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
           </div>
         )}
 
+        {/* Fingerprint Changed Stepper Recovery Screen (Before Connecting / Renew Key) */}
+        {statusText === 'disconnected' && !isLocalHost && host && fingerprintMismatch && !dismissedError && (
+          <div className="absolute inset-0 bg-[#0B0F1A] flex items-center justify-center p-6 z-20 overflow-y-auto animate-in fade-in duration-150">
+            <div className="w-full max-w-md bg-slate-900/95 border border-amber-500/40 rounded-2xl p-6 shadow-2xl space-y-5 text-left">
+              <div className="flex items-start justify-between">
+                <div className="flex items-center space-x-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-center shrink-0">
+                    <OsDistroIcon distro={host.osDistro || 'linux'} size={24} />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-bold text-white truncate">{fingerprintMismatch.hostname}</h3>
+                    <p className="text-[11px] font-mono text-slate-400">
+                      SSH {fingerprintMismatch.hostname}:{fingerprintMismatch.port}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowLogs((v) => !v)}
+                  className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-medium rounded-lg border border-slate-700/60 cursor-pointer"
+                >
+                  {showLogs ? 'Hide logs' : 'Show logs'}
+                </button>
+              </div>
+
+              {/* 3-Step Visual Stepper: Socket -> Fingerprint -> Shell */}
+              <div className="flex items-center justify-between px-2 py-1">
+                <div className="w-7 h-7 rounded-full bg-blue-500 flex items-center justify-center text-white text-xs font-bold">
+                  1
+                </div>
+                <div className="flex-1 h-0.5 bg-blue-500 mx-2" />
+                <div className="w-7 h-7 rounded-full bg-amber-500 ring-4 ring-amber-500/20 flex items-center justify-center text-slate-950 text-xs font-bold">
+                  2
+                </div>
+                <div className="flex-1 h-0.5 bg-slate-700 mx-2" />
+                <div className="w-7 h-7 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-500 text-xs font-bold">
+                  3
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <h4 className="text-sm font-bold text-rose-400">
+                  The fingerprint for {fingerprintMismatch.hostname} has changed
+                </h4>
+                <p className="text-xs text-slate-300 leading-relaxed">
+                  Server mungkin baru di-reset/reinstall atau menggunakan kunci host baru ({fingerprintMismatch.keyType}).
+                </p>
+                <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 font-mono text-[11px] space-y-1">
+                  <div className="text-slate-400">New {fingerprintMismatch.keyType} Fingerprint:</div>
+                  <div className="text-emerald-400 break-all">{fingerprintMismatch.actualFingerprint}</div>
+                </div>
+              </div>
+
+              {showLogs && (
+                <div className="bg-slate-950 border border-slate-800 rounded-xl p-3 max-h-28 overflow-y-auto font-mono text-[11px] text-slate-300 space-y-1 select-text">
+                  {connLogs.map((line, idx) => (
+                    <div key={idx} className="break-all">
+                      {line}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="flex items-center justify-between pt-2 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={handleTrustHostKey}
+                  className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs transition-colors shadow-sm cursor-pointer"
+                >
+                  Renew Key &amp; Connect
+                </button>
+                <button
+                  type="button"
+                  onClick={() => closePane(paneId)}
+                  className="px-4 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-300 font-semibold text-xs transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* In-Terminal Disconnected / Inline Credential Retry Card (Same Seamless Container) */}
-        {statusText === 'disconnected' && !isLocalHost && host && !dismissedError && (
+        {statusText === 'disconnected' && !isLocalHost && host && !fingerprintMismatch && !dismissedError && (
           <div className="absolute inset-0 bg-[#0B0F1A] flex items-center justify-center p-6 z-20 overflow-y-auto animate-in fade-in duration-150">
             <form
               onSubmit={handleRetryAndSave}
@@ -1182,6 +1305,15 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
             </div>
           </div>
         )}
+        {/* Floating Link Hover Tooltip */}
+        {hoveredLinkBadge && (
+          <div className="absolute bottom-3 left-3 bg-slate-900/95 border border-emerald-500/40 text-emerald-300 font-mono text-[11px] px-2.5 py-1 rounded-lg shadow-xl backdrop-blur-sm pointer-events-none z-30 flex items-center space-x-1.5 max-w-[75%] truncate">
+            <ExternalLink className="w-3 h-3 shrink-0 text-emerald-400" />
+            <span className="truncate">{hoveredLinkBadge}</span>
+            <span className="text-slate-400 font-sans text-[10px] shrink-0">(Click to open)</span>
+          </div>
+        )}
+
         {/* Floating Zoom HUD Indicator */}
         {zoomFeedback && (
           <div className="absolute bottom-4 right-4 bg-slate-900/90 border border-emerald-500/40 text-emerald-400 font-mono text-xs px-3 py-1.5 rounded-lg shadow-xl backdrop-blur-sm pointer-events-none z-30 animate-in fade-in zoom-in-95 duration-100 flex items-center space-x-1.5">
@@ -1284,11 +1416,42 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
             style={{
               position: 'fixed',
               left: `${Math.min(contextMenuPos.x, window.innerWidth - 230)}px`,
-              top: `${Math.min(contextMenuPos.y, window.innerHeight - 320)}px`,
+              top: `${Math.min(contextMenuPos.y, window.innerHeight - 380)}px`,
             }}
             onClick={(e) => e.stopPropagation()}
-            className="z-50 min-w-[210px] bg-slate-900/95 backdrop-blur-xl border border-slate-700/80 rounded-xl shadow-2xl p-1 text-xs select-none animate-in fade-in zoom-in-95 duration-100 text-slate-200"
+            className="z-50 min-w-[215px] bg-slate-900/95 backdrop-blur-xl border border-slate-700/80 rounded-xl shadow-2xl p-1 text-xs select-none animate-in fade-in zoom-in-95 duration-100 text-slate-200"
           >
+            {contextMenuPos.linkUrl && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    TauriIpcService.openExternalUrl(contextMenuPos.linkUrl!).catch(() => {});
+                    setContextMenuPos(null);
+                  }}
+                  className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-emerald-300 hover:text-white hover:bg-emerald-500/20 transition-colors text-left cursor-pointer font-medium"
+                >
+                  <span className="flex items-center space-x-2 truncate">
+                    <ExternalLink className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                    <span className="truncate">Open Link in Browser</span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    TauriIpcService.writeClipboardText(contextMenuPos.linkUrl!).catch(() => {});
+                    setContextMenuPos(null);
+                  }}
+                  className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition-colors text-left cursor-pointer"
+                >
+                  <span className="flex items-center space-x-2">
+                    <Link2 className="w-3.5 h-3.5 text-slate-400" />
+                    <span>Copy Link Address</span>
+                  </span>
+                </button>
+                <div className="h-[1px] bg-slate-800 my-1 mx-1.5" />
+              </>
+            )}
             <button
               type="button"
               onClick={() => {

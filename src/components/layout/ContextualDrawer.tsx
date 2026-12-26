@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { useAiStore } from '../../store/useAiStore';
+import { TauriIpcService } from '../../services/tauriIpc';
 import { HostConfig, DistroType } from '../../types';
 import { OsSelectDropdown } from '../common/ServerSelectDropdown';
 
@@ -251,6 +252,66 @@ export const ContextualDrawer: React.FC = () => {
     setTimeout(() => setCopiedCmd(null), 1500);
   };
 
+  // Render inline URLs and Markdown links [label](url) inside AI text
+  const renderTextWithLinks = (text: string) => {
+    const tokenRegex = /(\[[^\]]+\]\(https?:\/\/[^\s)]+\)|https?:\/\/[^\s<>()]+)/gi;
+    const parts = text.split(tokenRegex);
+    return parts.map((part, idx) => {
+      const mdMatch = part.match(/^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/i);
+      if (mdMatch) {
+        const [, label, url] = mdMatch;
+        return (
+          <span key={idx} className="inline-flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => TauriIpcService.openExternalUrl(url).catch(() => {})}
+              className="text-emerald-400 hover:text-emerald-300 underline cursor-pointer font-medium"
+              title={`Open ${url} in default browser`}
+            >
+              {label}
+            </button>
+            <button
+              type="button"
+              onClick={() => handleCopy(url)}
+              className="p-0.5 text-slate-400 hover:text-white rounded cursor-pointer"
+              title="Copy Link"
+            >
+              <Copy className="w-3 h-3" />
+            </button>
+          </span>
+        );
+      }
+      if (/^https?:\/\//i.test(part)) {
+        const cleanUrl = part.replace(/[.,;:!?]+$/, '');
+        const trailing = part.slice(cleanUrl.length);
+        return (
+          <React.Fragment key={idx}>
+            <span className="inline-flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => TauriIpcService.openExternalUrl(cleanUrl).catch(() => {})}
+                className="text-emerald-400 hover:text-emerald-300 underline cursor-pointer font-mono text-[11px]"
+                title={`Open ${cleanUrl} in default browser`}
+              >
+                {cleanUrl}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleCopy(cleanUrl)}
+                className="p-0.5 text-slate-400 hover:text-white rounded cursor-pointer"
+                title="Copy Link"
+              >
+                <Copy className="w-3 h-3" />
+              </button>
+            </span>
+            {trailing}
+          </React.Fragment>
+        );
+      }
+      return <React.Fragment key={idx}>{part}</React.Fragment>;
+    });
+  };
+
   // Helper to render AI message with properly contained code blocks and word wrapping
   const renderFormattedMessage = (content: string) => {
     const segments = content.split(/(```[\s\S]*?```)/g);
@@ -258,17 +319,29 @@ export const ContextualDrawer: React.FC = () => {
       if (seg.startsWith('```') && seg.endsWith('```')) {
         const lines = seg.slice(3, -3).split('\n');
         const firstLine = lines[0]?.trim() || '';
+        const lang = /^[a-zA-Z0-9_-]+$/.test(firstLine) && lines.length > 1 ? firstLine : 'shell';
         const codeBody =
           /^[a-zA-Z0-9_-]+$/.test(firstLine) && lines.length > 1
             ? lines.slice(1).join('\n').trim()
             : seg.slice(3, -3).trim();
         return (
-          <pre
-            key={i}
-            className="my-2 p-2.5 rounded-lg bg-slate-900 border border-slate-800 font-mono text-[11px] text-emerald-300 overflow-x-auto max-w-full whitespace-pre select-text"
-          >
-            <code>{codeBody}</code>
-          </pre>
+          <div key={i} className="my-2 rounded-lg bg-slate-900 border border-slate-800 overflow-hidden">
+            <div className="flex items-center justify-between px-2.5 py-1 bg-slate-950/70 border-b border-slate-800/80 text-[10px] font-mono text-slate-400">
+              <span>{lang}</span>
+              <button
+                type="button"
+                onClick={() => handleCopy(codeBody)}
+                className="flex items-center space-x-1 text-slate-400 hover:text-emerald-400 transition-colors cursor-pointer"
+                title="Copy Code"
+              >
+                <Copy className="w-3 h-3" />
+                <span>{copiedCmd === codeBody ? 'Copied' : 'Copy'}</span>
+              </button>
+            </div>
+            <pre className="p-2.5 font-mono text-[11px] text-emerald-300 overflow-x-auto max-w-full whitespace-pre select-text">
+              <code>{codeBody}</code>
+            </pre>
+          </div>
         );
       }
       if (!seg.trim()) return null;
@@ -277,7 +350,7 @@ export const ContextualDrawer: React.FC = () => {
           key={i}
           className="whitespace-pre-wrap break-words [word-break:break-word] [overflow-wrap:anywhere] select-text"
         >
-          {seg}
+          {renderTextWithLinks(seg)}
         </div>
       );
     });

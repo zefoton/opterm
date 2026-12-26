@@ -5,8 +5,25 @@ use std::time::Instant;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::Command;
 use tokio::sync::{broadcast, RwLock};
-use anyhow::Result;
+use anyhow::{bail, Result};
 use tauri::{AppHandle, Emitter};
+
+fn validate_network_target(host: &str) -> Result<String> {
+    let trimmed = host.trim();
+    if trimmed.is_empty() || trimmed.len() > 253 {
+        bail!("Invalid hostname or IP address");
+    }
+    if trimmed.starts_with('-') {
+        bail!("Hostname cannot start with '-'");
+    }
+    if !trimmed
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':' | '_'))
+    {
+        bail!("Hostname contains invalid characters");
+    }
+    Ok(trimmed.to_string())
+}
 
 use crate::models::{DnsRecordResult, HostConfig, PingPacketResult, SpeedtestProgressPayload, TracerouteHopResult};
 use crate::vault::VaultManager;
@@ -29,6 +46,7 @@ impl NetToolsManager {
     }
 
     pub async fn start_ping(&self, session_id: String, host: String, continuous: bool) -> Result<()> {
+        let host_clone = validate_network_target(&host)?;
         let (cancel_tx, mut cancel_rx) = broadcast::channel::<()>(1);
         {
             let mut lock = self.active_pings.write().await;
@@ -37,7 +55,6 @@ impl NetToolsManager {
 
         let app_handle = self.app_handle.clone();
         let session_id_clone = session_id.clone();
-        let host_clone = host.clone();
 
         tokio::spawn(async move {
             let max_count = if continuous { 9999 } else { 4 };
@@ -155,6 +172,7 @@ impl NetToolsManager {
     }
 
     pub async fn start_traceroute(&self, session_id: String, host: String) -> Result<()> {
+        let host_clone = validate_network_target(&host)?;
         let (cancel_tx, mut cancel_rx) = broadcast::channel::<()>(1);
         {
             let mut lock = self.active_traceroutes.write().await;
@@ -163,7 +181,6 @@ impl NetToolsManager {
 
         let app_handle = self.app_handle.clone();
         let session_id_clone = session_id.clone();
-        let host_clone = host.clone();
 
         tokio::spawn(async move {
             #[cfg(target_os = "windows")]
@@ -321,13 +338,24 @@ impl NetToolsManager {
                 cmd.env("SSH_ASKPASS", exe_str);
                 cmd.env("SSH_ASKPASS_REQUIRE", "force");
                 cmd.env("DISPLAY", "127.0.0.1:0.0");
-                cmd.env("OPTERM_SSH_PASS", secret);
+                cmd.env("OPTERM_ASKPASS_MODE", "1");
+                cmd.env("OPTERM_SSH_PASSWORD", secret);
+                cmd.arg("-o").arg("PasswordAuthentication=yes");
+                cmd.arg("-o").arg("KbdInteractiveAuthentication=yes");
+                cmd.arg("-o")
+                    .arg("PreferredAuthentications=publickey,password,keyboard-interactive");
             }
         } else {
             cmd.arg("-o").arg("BatchMode=yes");
         }
 
-        cmd.arg(format!("{}@{}", host.username, host.hostname));
+        let clean_user = host.username.trim();
+        let clean_host = host.hostname.trim();
+        if clean_user.starts_with('-') || clean_host.starts_with('-') || clean_user.chars().any(char::is_whitespace) || clean_host.chars().any(char::is_whitespace) {
+            anyhow::bail!("Invalid SSH username or hostname");
+        }
+        cmd.arg("--");
+        cmd.arg(format!("{}@{}", clean_user, clean_host));
         Ok((cmd, temp_key_file))
     }
 
@@ -608,7 +636,7 @@ impl NetToolsManager {
             .trim_end_matches('.')
             .to_string();
 
-        if clean_host.is_empty() {
+        if clean_host.is_empty() || validate_network_target(&clean_host).is_err() {
             return results;
         }
 

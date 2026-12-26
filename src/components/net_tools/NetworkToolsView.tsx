@@ -14,6 +14,9 @@ import {
   Clock,
   Columns,
   CheckCircle2,
+  Copy,
+  Check,
+  AlertCircle,
 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { TauriIpcService } from '../../services/tauriIpc';
@@ -96,6 +99,16 @@ export const NetworkToolsView: React.FC = () => {
   const [dnsRecordType, setDnsRecordType] = useState('A');
   const [isDnsLoading, setIsDnsLoading] = useState(false);
   const [dnsResults, setDnsResults] = useState<DnsRecordResult[]>([]);
+  const [copiedCell, setCopiedCell] = useState<string | null>(null);
+  const pingUnlistenRef = useRef<(() => void) | null>(null);
+  const pingDoneUnlistenRef = useRef<(() => void) | null>(null);
+  const traceDoneUnlistenRef = useRef<(() => void) | null>(null);
+
+  const copyNetValue = (id: string, text: string) => {
+    TauriIpcService.writeClipboardText(text).catch(() => {});
+    setCopiedCell(id);
+    setTimeout(() => setCopiedCell(null), 1500);
+  };
 
   // Cleanup on unmount
   useEffect(() => {
@@ -112,6 +125,10 @@ export const NetworkToolsView: React.FC = () => {
       if (speedtestUnlistenRef.current) {
         speedtestUnlistenRef.current();
       }
+      if (pingUnlistenRef.current) pingUnlistenRef.current();
+      if (pingDoneUnlistenRef.current) pingDoneUnlistenRef.current();
+      if (traceUnlistenRef.current) traceUnlistenRef.current();
+      if (traceDoneUnlistenRef.current) traceDoneUnlistenRef.current();
     };
   }, []);
 
@@ -124,18 +141,30 @@ export const NetworkToolsView: React.FC = () => {
     setIsPinging(true);
     setPingPackets([]);
 
+    if (pingUnlistenRef.current) pingUnlistenRef.current();
+    if (pingDoneUnlistenRef.current) pingDoneUnlistenRef.current();
+
     const unlisten = await TauriIpcService.listenPingPacket(sessionId, (packet) => {
       setPingPackets((prev) => [...prev, packet]);
     });
+    pingUnlistenRef.current = unlisten;
 
-    await TauriIpcService.startPing(sessionId, pingHost.trim(), pingContinuous);
-
-    // If standard 4-packet mode, auto-stop after duration
-    if (!pingContinuous) {
-      setTimeout(() => {
+    if (typeof window !== 'undefined' && window.__TAURI_INTERNALS__) {
+      const { listen } = await import('@tauri-apps/api/event');
+      pingDoneUnlistenRef.current = await listen(`net-ping-done-${sessionId}`, () => {
         setIsPinging(false);
-        unlisten();
-      }, 5500);
+        currentPingSessionRef.current = null;
+        pingUnlistenRef.current?.();
+        pingUnlistenRef.current = null;
+        pingDoneUnlistenRef.current?.();
+        pingDoneUnlistenRef.current = null;
+      });
+    }
+
+    try {
+      await TauriIpcService.startPing(sessionId, pingHost.trim(), pingContinuous);
+    } catch {
+      setIsPinging(false);
     }
   };
 
@@ -144,6 +173,10 @@ export const NetworkToolsView: React.FC = () => {
       await TauriIpcService.stopPing(currentPingSessionRef.current);
       currentPingSessionRef.current = null;
     }
+    pingUnlistenRef.current?.();
+    pingUnlistenRef.current = null;
+    pingDoneUnlistenRef.current?.();
+    pingDoneUnlistenRef.current = null;
     setIsPinging(false);
   };
 
@@ -158,12 +191,31 @@ export const NetworkToolsView: React.FC = () => {
     setIsTracing(true);
     setTracerouteHops([]);
 
+    if (traceUnlistenRef.current) traceUnlistenRef.current();
+    if (traceDoneUnlistenRef.current) traceDoneUnlistenRef.current();
+
     const unlisten = await TauriIpcService.listenTracerouteHop(sessionId, (hop) => {
       setTracerouteHops((prev) => [...prev, hop]);
     });
     traceUnlistenRef.current = unlisten;
 
-    await TauriIpcService.startTraceroute(sessionId, traceHost.trim());
+    if (typeof window !== 'undefined' && window.__TAURI_INTERNALS__) {
+      const { listen } = await import('@tauri-apps/api/event');
+      traceDoneUnlistenRef.current = await listen(`net-traceroute-done-${sessionId}`, () => {
+        setIsTracing(false);
+        currentTraceSessionRef.current = null;
+        traceUnlistenRef.current?.();
+        traceUnlistenRef.current = null;
+        traceDoneUnlistenRef.current?.();
+        traceDoneUnlistenRef.current = null;
+      });
+    }
+
+    try {
+      await TauriIpcService.startTraceroute(sessionId, traceHost.trim());
+    } catch {
+      setIsTracing(false);
+    }
   };
 
   const handleStopTraceroute = async () => {
@@ -471,19 +523,43 @@ export const NetworkToolsView: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/50 font-mono">
-                  {tracerouteHops.map((hop) => (
-                    <tr key={hop.hop} className="hover:bg-slate-800/30">
-                      <td className="px-4 py-2 text-slate-500">#{hop.hop}</td>
-                      <td className="px-4 py-2 text-white font-semibold">{hop.ip}</td>
-                      <td className="px-4 py-2 text-emerald-400">{hop.rttMs} ms</td>
-                      <td className="px-4 py-2 font-sans">
-                        <span className="inline-flex items-center space-x-1 text-emerald-300">
-                          <CheckCircle2 className="w-3 h-3 text-emerald-400" />
-                          <span>Delivered</span>
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
+                  {tracerouteHops.map((hop) => {
+                    const isTimeout = hop.ip === '*' || hop.status.toLowerCase().includes('timed out');
+                    return (
+                      <tr key={hop.hop} className="hover:bg-slate-800/30">
+                        <td className="px-4 py-2 text-slate-500">#{hop.hop}</td>
+                        <td className="px-4 py-2 text-white font-semibold">
+                          <div className="flex items-center space-x-2">
+                            <span>{hop.ip}</span>
+                            {!isTimeout && (
+                              <button
+                                type="button"
+                                onClick={() => copyNetValue(`hop-${hop.hop}`, hop.ip)}
+                                className="p-0.5 text-slate-500 hover:text-emerald-400 cursor-pointer"
+                                title="Copy Hop IP"
+                              >
+                                {copiedCell === `hop-${hop.hop}` ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-4 py-2 text-emerald-400">{isTimeout ? '—' : `${hop.rttMs} ms`}</td>
+                        <td className="px-4 py-2 font-sans">
+                          {isTimeout ? (
+                            <span className="inline-flex items-center space-x-1 text-amber-400">
+                              <AlertCircle className="w-3 h-3" />
+                              <span>Timed out</span>
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center space-x-1 text-emerald-300">
+                              <CheckCircle2 className="w-3 h-3 text-emerald-400" />
+                              <span>Delivered</span>
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
                   {tracerouteHops.length === 0 && (
                     <tr>
                       <td colSpan={4} className="px-4 py-8 text-center text-slate-500 font-sans">
@@ -757,7 +833,19 @@ export const NetworkToolsView: React.FC = () => {
                     <tr key={idx} className="hover:bg-slate-800/30">
                       <td className="px-4 py-2 text-emerald-400 font-bold align-top">{r.recordType}</td>
                       <td className="px-4 py-2 text-slate-300 align-top break-all select-text">{r.name}</td>
-                      <td className="px-4 py-2 text-white font-semibold align-top break-all select-text">{r.value}</td>
+                      <td className="px-4 py-2 text-white font-semibold align-top break-all select-text">
+                        <div className="flex items-start justify-between gap-2">
+                          <span>{r.value}</span>
+                          <button
+                            type="button"
+                            onClick={() => copyNetValue(`dns-${idx}`, r.value)}
+                            className="p-0.5 text-slate-500 hover:text-emerald-400 shrink-0 cursor-pointer"
+                            title="Copy DNS Value"
+                          >
+                            {copiedCell === `dns-${idx}` ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                          </button>
+                        </div>
+                      </td>
                       <td className="px-4 py-2 text-slate-500 align-top">{r.ttl}s</td>
                     </tr>
                   ))}

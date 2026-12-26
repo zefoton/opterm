@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import QRCode from 'qrcode';
 import {
   ArrowLeft,
   Sparkles,
@@ -14,13 +15,16 @@ import {
   Archive,
   Download,
   Upload,
+  Wifi,
+  Copy,
+  Check,
+  ExternalLink,
 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { TauriIpcService } from '../../services/tauriIpc';
-import { AppSettings } from '../../types';
+import { AppSettings, WifiSyncStatus } from '../../types';
 import { TERMINAL_THEMES } from '../../themes/terminalThemes';
 import { applyUiTheme } from '../../themes/uiThemes';
-import { useIsMobile } from '../../hooks/useIsMobile';
 import { APP_VERSIONS } from '../../version';
 import logoImg from '../../assets/logo.png';
 
@@ -29,8 +33,7 @@ interface SettingsViewProps {
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({ onBack }) => {
-  const isMobile = useIsMobile();
-  const currentAppVersion = isMobile ? APP_VERSIONS.mobile : APP_VERSIONS.desktop;
+  const currentAppVersion = APP_VERSIONS.desktop;
   const {
     settings,
     saveSettings,
@@ -58,7 +61,93 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onBack }) => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [tabs.length]);
 
-  const [activeTab, setActiveTab] = useState<'terminal' | 'ai' | 'backup' | 'shortcuts' | 'about'>('terminal');
+  const [activeTab, setActiveTab] = useState<'terminal' | 'ai' | 'backup' | 'sync' | 'shortcuts' | 'about'>('terminal');
+  const restoreInputRef = useRef<HTMLInputElement>(null);
+
+  // Wi-Fi Direct QR Sync state
+  const [syncStatus, setSyncStatus] = useState<WifiSyncStatus | null>(null);
+  const [selectedSyncHost, setSelectedSyncHost] = useState<string>('');
+  const [qrDataUrl, setQrDataUrl] = useState<string>('');
+  const [syncBusy, setSyncBusy] = useState(false);
+  const [joinEndpointInput, setJoinEndpointInput] = useState('');
+  const [joinPinInput, setJoinPinInput] = useState('');
+  const [syncNotice, setSyncNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [copiedAbout, setCopiedAbout] = useState<string | null>(null);
+
+  const buildPayloadForSelectedHost = (st: WifiSyncStatus, hostOverride?: string): string => {
+    const targetHost = hostOverride || st.host;
+    if (!st.qrPayload) return '';
+    try {
+      const parsed = JSON.parse(st.qrPayload);
+      parsed.host = targetHost;
+      return JSON.stringify(parsed);
+    } catch {
+      return st.qrPayload;
+    }
+  };
+
+  useEffect(() => {
+    if (activeTab === 'sync') {
+      TauriIpcService.getWifiSyncStatus().then(async (st) => {
+        setSyncStatus(st);
+        setSelectedSyncHost(st.host);
+        if (st.active && st.qrPayload) {
+          const url = await QRCode.toDataURL(st.qrPayload, { width: 220, margin: 2 });
+          setQrDataUrl(url);
+        } else {
+          setQrDataUrl('');
+        }
+      }).catch(() => {});
+    }
+  }, [activeTab]);
+
+  const handleSelectSyncHost = async (nextHost: string) => {
+    setSelectedSyncHost(nextHost);
+    if (syncStatus?.active) {
+      const nextPayload = buildPayloadForSelectedHost(syncStatus, nextHost);
+      const url = await QRCode.toDataURL(nextPayload, { width: 220, margin: 2 });
+      setQrDataUrl(url);
+    }
+  };
+
+  const handleStartWifiSync = async () => {
+    setSyncBusy(true);
+    setSyncNotice(null);
+    try {
+      const st = await TauriIpcService.startWifiSync();
+      setSyncStatus(st);
+      setSelectedSyncHost(st.host);
+      const url = await QRCode.toDataURL(st.qrPayload, { width: 220, margin: 2 });
+      setQrDataUrl(url);
+    } catch (e) {
+      setSyncNotice({ type: 'error', text: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setSyncBusy(false);
+    }
+  };
+
+  const handleStopWifiSync = async () => {
+    await TauriIpcService.stopWifiSync().catch(() => {});
+    setSyncStatus({ active: false, host: '', hosts: [], port: 0, pin: '', qrPayload: '', expiresAt: '', lastMergedCount: 0 });
+    setQrDataUrl('');
+  };
+
+  const handleJoinWifiSyncByPin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!joinEndpointInput.trim() || !joinPinInput.trim()) return;
+    setSyncBusy(true);
+    setSyncNotice(null);
+    try {
+      const merged = await TauriIpcService.joinWifiSyncPin(joinEndpointInput.trim(), joinPinInput.trim());
+      await reloadAllVaultData();
+      setJoinPinInput('');
+      setSyncNotice({ type: 'success', text: `Sinkronisasi berhasil! ${merged} item baru/terbaru digabungkan.` });
+    } catch (e) {
+      setSyncNotice({ type: 'error', text: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setSyncBusy(false);
+    }
+  };
 
   // Backup & Restore state
   const [exportPassphrase, setExportPassphrase] = useState('');
@@ -309,6 +398,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onBack }) => {
 
       setRestorePassphrase('');
       setRestoreFile(null);
+      if (restoreInputRef.current) restoreInputRef.current.value = '';
       setBackupMessage({
         type: 'success',
         text: `Brankas berhasil dipulihkan! ${count} data server, kunci, dan pengaturan berhasil dimuat ulang.`,
@@ -391,6 +481,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onBack }) => {
 
             <button
               type="button"
+              onClick={() => setActiveTab('sync')}
+              className={`w-full flex items-center space-x-2.5 px-3 py-2 rounded-xl text-xs font-medium transition-colors cursor-pointer ${
+                activeTab === 'sync'
+                  ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-semibold'
+                  : 'text-slate-400 hover:text-white hover:bg-slate-800/60 border border-transparent'
+              }`}
+            >
+              <Wifi className="w-4 h-4 shrink-0" />
+              <span>Wi-Fi Direct QR Sync</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => setActiveTab('shortcuts')}
               className={`w-full flex items-center space-x-2.5 px-3 py-2 rounded-xl text-xs font-medium transition-colors cursor-pointer ${
                 activeTab === 'shortcuts'
@@ -433,6 +536,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onBack }) => {
               {activeTab === 'terminal' && <span>Terminal Appearance & Themes</span>}
               {activeTab === 'ai' && <span>AI Assistant & Provider Models</span>}
               {activeTab === 'backup' && <span>Vault Backup, Encryption & Restore</span>}
+              {activeTab === 'sync' && <span>Wi-Fi Direct QR Sync (Desktop ↔ Mobile)</span>}
               {activeTab === 'shortcuts' && <span>Keyboard Navigation Reference</span>}
               {activeTab === 'about' && <span>About OpTerm & Legal Information</span>}
             </h1>
@@ -458,7 +562,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onBack }) => {
         </div>
 
         {/* Scrollable Content Body */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-6 max-w-4xl">
+        <div className="flex-1 overflow-y-auto p-6 space-y-6 w-full">
           {/* TAB 1: TERMINAL APPEARANCE */}
           {activeTab === 'terminal' && (
             <div className="space-y-6">
@@ -603,7 +707,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onBack }) => {
                     setProvider(p);
                     setLoadedModels([]);
                     if (p === 'openai') setSelectedModel('gpt-4o-mini');
-                    else if (p === 'gemini') setSelectedModel('gemini-1.5-flash');
+                    else if (p === 'gemini') setSelectedModel('gemini-2.5-flash');
                     else if (p === 'anthropic') setSelectedModel('claude-3-5-sonnet-20241022');
                     else if (p === 'openrouter') setSelectedModel('meta-llama/llama-3.1-70b-instruct');
                     else if (p === 'custom') setSelectedModel('llama3.2');
@@ -780,6 +884,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onBack }) => {
                 <form onSubmit={handleRestoreBackup} className="space-y-3 pt-1">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     <input
+                      ref={restoreInputRef}
                       type="file"
                       accept=".tar.gz,.gz,.opbackup"
                       onChange={(e) => setRestoreFile(e.target.files?.[0] || null)}
@@ -806,6 +911,148 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onBack }) => {
             </div>
           )}
 
+          {/* TAB: WI-FI DIRECT QR SYNC */}
+          {activeTab === 'sync' && (
+            <div className="space-y-6">
+              {syncNotice && (
+                <div
+                  className={`p-3 rounded-xl border text-xs flex items-start space-x-2 ${
+                    syncNotice.type === 'success'
+                      ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                      : 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+                  }`}
+                >
+                  {syncNotice.type === 'success' ? (
+                    <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400 mt-0.5" />
+                  ) : (
+                    <AlertCircle className="w-4 h-4 shrink-0 text-rose-400 mt-0.5" />
+                  )}
+                  <span>{syncNotice.text}</span>
+                </div>
+              )}
+
+              <div className="p-5 rounded-xl border border-slate-800 bg-slate-900/40 space-y-4">
+                <div className="flex items-center justify-between gap-4">
+                  <div>
+                    <h3 className="text-xs font-semibold text-white flex items-center space-x-2">
+                      <Wifi className="w-4 h-4 text-emerald-400" />
+                      <span>Host Wi-Fi Direct Sync Server (Offline AES-256-GCM)</span>
+                    </h3>
+                    <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">
+                      Scan QR code from OpTerm Mobile (Flutter) or another Desktop on the same Wi-Fi/Hotspot to securely merge hosts, SSH keys, snippets, and known hosts.
+                    </p>
+                  </div>
+                  {syncStatus?.active ? (
+                    <button
+                      type="button"
+                      onClick={handleStopWifiSync}
+                      className="px-4 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-300 font-semibold text-xs cursor-pointer shrink-0"
+                    >
+                      Stop Sync Server
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={syncBusy}
+                      onClick={handleStartWifiSync}
+                      className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs cursor-pointer shrink-0 disabled:opacity-50"
+                    >
+                      {syncBusy ? 'Starting...' : 'Start Local Sync'}
+                    </button>
+                  )}
+                </div>
+
+                {syncStatus?.active && qrDataUrl && (
+                  <div className="pt-3 border-t border-slate-800 flex flex-col sm:flex-row items-center gap-6">
+                    <div className="p-2.5 bg-white rounded-xl shrink-0 shadow-lg">
+                      <img src={qrDataUrl} alt="OpTerm Wi-Fi Sync QR" className="w-44 h-44" />
+                    </div>
+                    <div className="space-y-2.5 text-xs flex-1 min-w-0 w-full">
+                      {(syncStatus.hosts && syncStatus.hosts.length > 1) && (
+                        <div className="space-y-1">
+                          <label className="text-[11px] text-slate-400">Network Adapter IP (All LAN IPs are embedded in QR):</label>
+                          <select
+                            value={selectedSyncHost || syncStatus.host}
+                            onChange={(e) => handleSelectSyncHost(e.target.value)}
+                            className="w-full bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs font-mono text-emerald-400 focus:outline-none focus:border-emerald-500"
+                          >
+                            {syncStatus.hosts.map((ip) => (
+                              <option key={ip} value={ip}>
+                                {ip}:{syncStatus.port}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
+                      <div className="flex items-center justify-between p-2.5 rounded-lg bg-slate-950 border border-slate-800 font-mono">
+                        <span className="text-slate-400">Endpoint:</span>
+                        <span className="text-emerald-400 font-semibold">{selectedSyncHost || syncStatus.host}:{syncStatus.port}</span>
+                      </div>
+                      <div className="flex items-center justify-between p-2.5 rounded-lg bg-slate-950 border border-slate-800 font-mono">
+                        <span className="text-slate-400">One-Time PIN:</span>
+                        <span className="text-white font-bold tracking-widest text-sm">{syncStatus.pin}</span>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const payload = buildPayloadForSelectedHost(syncStatus, selectedSyncHost || syncStatus.host);
+                            TauriIpcService.writeClipboardText(payload).catch(() => {});
+                            setCopiedAbout('qr');
+                            setTimeout(() => setCopiedAbout(null), 1500);
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs flex items-center space-x-1.5 cursor-pointer"
+                        >
+                          {copiedAbout === 'qr' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                          <span>Copy Sync Payload JSON</span>
+                        </button>
+                      </div>
+                      {syncStatus.lastSyncedAt && (
+                        <p className="text-[11px] text-emerald-400 font-mono">
+                          Last synced: {new Date(syncStatus.lastSyncedAt).toLocaleTimeString()} ({syncStatus.lastMergedCount} merged)
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <form onSubmit={handleJoinWifiSyncByPin} className="p-5 rounded-xl border border-emerald-500/30 bg-slate-900/60 space-y-3">
+                <h3 className="text-xs font-semibold text-white flex items-center space-x-2">
+                  <Wifi className="w-4 h-4 text-emerald-400" />
+                  <span>Connect to Mobile / Peer Sync Server (IP:Port + 6-Digit PIN)</span>
+                </h3>
+                <p className="text-[11px] text-slate-400 leading-relaxed">
+                  Recommended if Windows Firewall blocks incoming connections from Mobile: open <strong>OpTerm Mobile &gt; More &gt; Wi-Fi Direct Sync &gt; Host on Mobile</strong>, then enter the Mobile IP:Port and 6-digit PIN below.
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <input
+                    type="text"
+                    value={joinEndpointInput}
+                    onChange={(e) => setJoinEndpointInput(e.target.value)}
+                    placeholder="192.168.1.25:42890"
+                    className="sm:col-span-2 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-emerald-500"
+                  />
+                  <input
+                    type="text"
+                    maxLength={6}
+                    value={joinPinInput}
+                    onChange={(e) => setJoinPinInput(e.target.value.replace(/\D/g, ''))}
+                    placeholder="6-Digit PIN"
+                    className="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white font-mono tracking-widest focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={syncBusy || !joinEndpointInput.trim() || joinPinInput.trim().length !== 6}
+                  className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs cursor-pointer disabled:opacity-50"
+                >
+                  {syncBusy ? 'Syncing...' : 'Connect & Sync via PIN'}
+                </button>
+              </form>
+            </div>
+          )}
+
           {/* TAB 4: KEYBOARD SHORTCUTS */}
           {activeTab === 'shortcuts' && (
             <div className="space-y-4">
@@ -829,7 +1076,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onBack }) => {
                       { action: 'Command Palette', key: 'Ctrl + K', desc: 'Quick command search & host launcher' },
                       { action: 'Open Preferences', key: 'Ctrl + ,', desc: 'Open this settings view' },
                       { action: 'Toggle AI Drawer', key: 'Ctrl + B', desc: 'Open/close side AI assistant' },
-                      { action: 'Launch Local Shell', key: 'Ctrl + L', desc: 'Launch PowerShell/Bash instantly' },
+                      { action: 'Launch Local Shell', key: 'Ctrl + Shift + L', desc: 'Launch PowerShell/Bash instantly' },
                     ].map((item, idx) => (
                       <tr key={idx} className="hover:bg-slate-800/30">
                         <td className="px-4 py-2.5 font-semibold text-white">{item.action}</td>
@@ -857,7 +1104,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onBack }) => {
                 </div>
               </div>
 
-              <div className="space-y-2 text-xs text-slate-400 leading-relaxed">
+              <div className="space-y-3 text-xs text-slate-400 leading-relaxed">
                 <p>
                   OpTerm is built with a pure-Rust asynchronous SSH engine, local SQLite zero-knowledge vault, and
                   hardware-accelerated WebGL rendering.
@@ -865,9 +1112,55 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onBack }) => {
                 <p>
                   Zero Telemetry &bull; Zero Cloud Key Storage &bull; Offline Local-First Architecture.
                 </p>
-                <p className="font-mono text-slate-300">
-                  Official Support: support@zefoton.com
-                </p>
+                <div className="pt-2 space-y-2">
+                  <div className="flex items-center space-x-2 font-mono text-slate-300">
+                    <span>Official Support:</span>
+                    <button
+                      type="button"
+                      onClick={() => TauriIpcService.openExternalUrl('mailto:support@zefoton.com').catch(() => {})}
+                      className="text-emerald-400 hover:text-emerald-300 underline inline-flex items-center space-x-1 cursor-pointer"
+                    >
+                      <span>support@zefoton.com</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        TauriIpcService.writeClipboardText('support@zefoton.com').catch(() => {});
+                        setCopiedAbout('email');
+                        setTimeout(() => setCopiedAbout(null), 1500);
+                      }}
+                      className="p-1 text-slate-400 hover:text-white rounded cursor-pointer"
+                      title="Copy Email"
+                    >
+                      {copiedAbout === 'email' ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                    </button>
+                  </div>
+
+                  <div className="flex items-center space-x-2 font-mono text-slate-300">
+                    <span>GitHub Repository:</span>
+                    <button
+                      type="button"
+                      onClick={() => TauriIpcService.openExternalUrl('https://github.com/zefoton/opterm').catch(() => {})}
+                      className="text-emerald-400 hover:text-emerald-300 underline inline-flex items-center space-x-1 cursor-pointer"
+                    >
+                      <span>https://github.com/zefoton/opterm</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        TauriIpcService.writeClipboardText('https://github.com/zefoton/opterm').catch(() => {});
+                        setCopiedAbout('gh');
+                        setTimeout(() => setCopiedAbout(null), 1500);
+                      }}
+                      className="p-1 text-slate-400 hover:text-white rounded cursor-pointer"
+                      title="Copy Repository URL"
+                    >
+                      {copiedAbout === 'gh' ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
           )}

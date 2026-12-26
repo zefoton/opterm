@@ -5,14 +5,16 @@ pub mod forward;
 pub mod sftp;
 pub mod net_tools;
 pub mod ai;
-pub mod terminal;
+pub mod sync;
 
 use std::sync::Arc;
 use tauri::{Manager, State};
+use zeroize::Zeroize;
 
 use crate::models::{
-    AppSettings, AttachedPaneBuffer, DnsRecordResult, HostConfig, HostGroup, KnownHostItem,
-    PortForwardRule, SavedWorkspace, SftpItem, SnippetItem, SshKeyItem,
+    AppSettings, AttachedPaneBuffer, DeviceIdentity, DnsRecordResult, HostConfig, HostGroup,
+    KnownHostItem, LinkedDeviceCheckResult, LinkedDeviceItem, PortForwardRule, SavedWorkspace,
+    SftpItem, SnippetItem, SshKeyItem, WifiSyncStatus,
 };
 use crate::vault::VaultManager;
 use crate::ssh::SshManager;
@@ -20,6 +22,7 @@ use crate::forward::ForwardManager;
 use crate::sftp::SftpManager;
 use crate::net_tools::NetToolsManager;
 use crate::ai::AiClient;
+use crate::sync::WifiSyncManager;
 
 pub struct AppServices {
     pub vault: Arc<VaultManager>,
@@ -28,24 +31,53 @@ pub struct AppServices {
     pub sftp: Arc<SftpManager>,
     pub net_tools: Arc<NetToolsManager>,
     pub ai: Arc<AiClient>,
-    pub terminal: terminal::TerminalManager,
+    pub sync: Arc<WifiSyncManager>,
 }
 
 #[tauri::command]
-fn terminal_get_snapshot(pane_id: String, state: State<'_, AppServices>) -> Result<terminal::TerminalSnapshot, String> {
-    state.terminal.snapshot(&pane_id).ok_or_else(|| format!("Terminal pane not found: {}", pane_id))
-}
+fn open_external_url(url: String) -> Result<(), String> {
+    let trimmed = url.trim();
+    let lower = trimmed.to_ascii_lowercase();
+    if !(lower.starts_with("https://") || lower.starts_with("http://") || lower.starts_with("mailto:")) {
+        return Err("Blocked unsupported URL scheme".to_string());
+    }
+    if trimmed.chars().any(|c| c.is_control()) {
+        return Err("Invalid control characters in URL".to_string());
+    }
 
-#[tauri::command]
-fn terminal_resize(pane_id: String, cols: usize, rows: usize, state: State<'_, AppServices>) -> Result<(), String> {
-    state.terminal.resize(&pane_id, cols, rows);
-    Ok(())
-}
-
-#[tauri::command]
-fn terminal_close(pane_id: String, state: State<'_, AppServices>) -> Result<(), String> {
-    state.terminal.close(&pane_id);
-    Ok(())
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        std::process::Command::new("rundll32.exe")
+            .args(["url.dll,FileProtocolHandler", trimmed])
+            .creation_flags(0x08000000)
+            .spawn()
+            .map_err(|e| format!("Failed to open default browser: {}", e))?;
+        Ok(())
+    }
+    #[cfg(target_os = "linux")]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(trimmed)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .map_err(|e| format!("Failed to open default browser: {}", e))?;
+        Ok(())
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(trimmed)
+            .spawn()
+            .map_err(|e| format!("Failed to open default browser: {}", e))?;
+        Ok(())
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+    {
+        Err("Unsupported platform".to_string())
+    }
 }
 
 #[tauri::command]
@@ -268,12 +300,11 @@ fn resolve_ssh_keygen_binary() -> &'static str {
 #[tauri::command]
 async fn save_ssh_key(mut key_item: SshKeyItem, state: State<'_, AppServices>) -> Result<(), String> {
     if !key_item.private_key.trim().is_empty() {
-        let tmp_path = std::env::temp_dir().join(format!("opterm_import_{}.key", uuid::Uuid::new_v4()));
         let mut content = key_item.private_key.replace("\r\n", "\n");
         if !content.ends_with('\n') {
             content.push('\n');
         }
-        if tokio::fs::write(&tmp_path, content.as_bytes()).await.is_ok() {
+        if let Some(tmp_path) = state.vault.write_secure_temp_key("opterm_import", &content).await {
             let keygen_bin = resolve_ssh_keygen_binary();
             let tmp_str = tmp_path.to_string_lossy().replace('\\', "/");
 
@@ -309,6 +340,7 @@ async fn save_ssh_key(mut key_item: SshKeyItem, state: State<'_, AppServices>) -
 
             let _ = tokio::fs::remove_file(&tmp_path).await;
         }
+        key_item.private_key.zeroize();
         key_item.private_key = content;
     }
 
@@ -327,7 +359,12 @@ async fn generate_ssh_key(
     state: State<'_, AppServices>,
 ) -> Result<SshKeyItem, String> {
     let id = format!("key-{}", uuid::Uuid::new_v4());
-    let tmp_base = std::env::temp_dir().join(format!("opterm_gen_{}", uuid::Uuid::new_v4()));
+    let tmp_base = state
+        .vault
+        .write_secure_temp_key("opterm_gen", "")
+        .await
+        .ok_or_else(|| "Failed to allocate secure key directory".to_string())?;
+    let _ = tokio::fs::remove_file(&tmp_base).await;
     let tmp_pub = std::path::PathBuf::from(format!("{}.pub", tmp_base.to_string_lossy()));
     let tmp_base_str = tmp_base.to_string_lossy().replace('\\', "/");
 
@@ -343,15 +380,23 @@ async fn generate_ssh_key(
         cmd.args(["-t", "rsa", "-b", "4096", "-f", &tmp_base_str, "-N", "", "-C", &comment, "-q"]);
     }
 
-    let output = cmd.output().await.map_err(|e| format!("Failed to execute ssh-keygen: {}", e))?;
+    let output_res = cmd.output().await;
+    let output = match output_res {
+        Ok(o) => o,
+        Err(e) => {
+            let _ = tokio::fs::remove_file(&tmp_base).await;
+            let _ = tokio::fs::remove_file(&tmp_pub).await;
+            return Err(format!("Failed to execute ssh-keygen: {}", e));
+        }
+    };
     if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
+        let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+        let _ = tokio::fs::remove_file(&tmp_base).await;
+        let _ = tokio::fs::remove_file(&tmp_pub).await;
         return Err(format!("ssh-keygen error: {}", stderr.trim()));
     }
 
-    let priv_key = tokio::fs::read_to_string(&tmp_base)
-        .await
-        .map_err(|e| format!("Failed reading generated private key: {}", e))?;
+    let priv_key = tokio::fs::read_to_string(&tmp_base).await;
     let pub_key = tokio::fs::read_to_string(&tmp_pub)
         .await
         .unwrap_or_default()
@@ -370,12 +415,14 @@ async fn generate_ssh_key(
             }
         }
     }
-    if fingerprint.is_empty() {
-        fingerprint = format!("SHA256:{}", uuid::Uuid::new_v4().to_string().replace("-", ""));
-    }
 
     let _ = tokio::fs::remove_file(&tmp_base).await;
     let _ = tokio::fs::remove_file(&tmp_pub).await;
+
+    let priv_key = priv_key.map_err(|e| format!("Failed reading generated private key: {}", e))?;
+    if fingerprint.is_empty() {
+        fingerprint = format!("SHA256:{}", uuid::Uuid::new_v4().to_string().replace("-", ""));
+    }
 
     let key_item = SshKeyItem {
         id,
@@ -660,8 +707,13 @@ async fn local_fs_rename(old_path: String, new_path: String) -> Result<(), Strin
 
 #[tauri::command]
 async fn local_fs_get_default_path() -> Result<String, String> {
-    let p = std::env::current_dir()
-        .unwrap_or_else(|_| std::path::PathBuf::from("."));
+    if let Ok(home) = std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME")) {
+        let p = std::path::PathBuf::from(home);
+        if p.exists() {
+            return Ok(p.to_string_lossy().to_string());
+        }
+    }
+    let p = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
     Ok(p.to_string_lossy().to_string())
 }
 
@@ -824,6 +876,141 @@ async fn lookup_dns(
     Ok(state.net_tools.lookup_dns(host, record_types).await)
 }
 
+// === Wi-Fi Direct QR Sync Commands ===
+#[tauri::command]
+async fn start_wifi_sync(state: State<'_, AppServices>) -> Result<WifiSyncStatus, String> {
+    state.sync.start_server().await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn stop_wifi_sync(state: State<'_, AppServices>) -> Result<(), String> {
+    state.sync.stop_server().await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn get_wifi_sync_status(state: State<'_, AppServices>) -> Result<WifiSyncStatus, String> {
+    Ok(state.sync.get_status().await)
+}
+
+#[tauri::command]
+async fn join_wifi_sync(qr_json: String, state: State<'_, AppServices>) -> Result<usize, String> {
+    state.sync.join_sync(&qr_json).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn join_wifi_sync_pin(
+    endpoint: String,
+    pin: String,
+    state: State<'_, AppServices>,
+) -> Result<usize, String> {
+    state
+        .sync
+        .join_sync_with_pin(&endpoint, &pin)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn get_device_identity(state: State<'_, AppServices>) -> Result<DeviceIdentity, String> {
+    Ok(state.vault.get_or_create_device_identity().await)
+}
+
+#[tauri::command]
+async fn update_device_name(
+    device_name: String,
+    state: State<'_, AppServices>,
+) -> Result<DeviceIdentity, String> {
+    state
+        .vault
+        .update_device_name(&device_name)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn get_linked_devices(state: State<'_, AppServices>) -> Result<Vec<LinkedDeviceItem>, String> {
+    Ok(state.vault.get_linked_devices().await)
+}
+
+#[tauri::command]
+async fn delete_linked_device(
+    device_id: String,
+    state: State<'_, AppServices>,
+) -> Result<(), String> {
+    state
+        .vault
+        .delete_linked_device(&device_id)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn check_linked_device(
+    device_id: String,
+    state: State<'_, AppServices>,
+) -> Result<LinkedDeviceCheckResult, String> {
+    state
+        .sync
+        .check_linked_device(&device_id)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn sync_with_linked_device(
+    device_id: String,
+    state: State<'_, AppServices>,
+) -> Result<usize, String> {
+    state
+        .sync
+        .sync_with_linked_device(&device_id)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn allow_firewall_access() -> Result<String, String> {
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt as _;
+        let exe_path = std::env::current_exe()
+            .map(|p| p.to_string_lossy().to_string())
+            .unwrap_or_default();
+        let ps_cmd = format!(
+            "Start-Process -FilePath 'netsh' -ArgumentList 'advfirewall firewall delete rule name=\"OpTerm Sync\" > $null 2>&1; advfirewall firewall add rule name=\"OpTerm Sync\" dir=in action=allow program=\"{}\" protocol=TCP localport=42890 profile=any enable=yes' -Verb RunAs -Wait",
+            exe_path.replace('\'', "''")
+        );
+        // Use clean two-step netsh via elevated cmd so UAC dialog pops cleanly
+        let netsh_args = format!(
+            "/c netsh advfirewall firewall delete rule name=\"OpTerm Sync\" & netsh advfirewall firewall add rule name=\"OpTerm Sync\" dir=in action=allow protocol=TCP localport=42890 profile=any enable=yes program=\"{}\"",
+            exe_path
+        );
+        let status = tokio::process::Command::new("powershell")
+            .args([
+                "-NoProfile",
+                "-Command",
+                &format!(
+                    "Start-Process -FilePath 'cmd.exe' -ArgumentList '{}' -Verb RunAs -Wait -WindowStyle Hidden",
+                    netsh_args.replace('\'', "''")
+                ),
+            ])
+            .creation_flags(0x08000000)
+            .status()
+            .await
+            .map_err(|e| format!("Failed to request UAC Firewall permission: {}", e))?;
+        let _ = ps_cmd;
+        if status.success() {
+            Ok("Windows Firewall rule added for OpTerm Sync (TCP 42890, Private & Public).".to_string())
+        } else {
+            Err("Windows Firewall permission prompt was cancelled.".to_string())
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        Ok("On Linux, ensure TCP port 42890 is allowed (e.g. sudo ufw allow 42890/tcp).".to_string())
+    }
+}
+
 // === AI Commands ===
 #[tauri::command]
 async fn fetch_ai_models(
@@ -905,12 +1092,15 @@ pub fn run() {
                     panic!("Vault initialization error: {:?}", err);
                 }
             };
-            let terminal = terminal::TerminalManager::new();
-            let ssh = Arc::new(SshManager::new(app_handle.clone(), vault.clone(), terminal.clone()));
+            let ssh = Arc::new(SshManager::new(app_handle.clone(), vault.clone()));
             let forward = Arc::new(ForwardManager::new(vault.clone(), Some(app_handle.clone())));
             let sftp = Arc::new(SftpManager::new(vault.clone(), Some(app_handle.clone())));
             let net_tools = Arc::new(NetToolsManager::new(app_handle.clone()));
             let ai = Arc::new(AiClient::new(vault.clone()));
+            let sync = Arc::new(WifiSyncManager::new(vault.clone(), app_handle.clone()));
+
+            // Sync Listener (Port 42890) starts OFF by default for public Wi-Fi safety;
+            // user toggles it ON in Linked Devices when pairing/syncing.
 
             app.manage(AppServices {
                 vault,
@@ -919,7 +1109,7 @@ pub fn run() {
                 sftp,
                 net_tools,
                 ai,
-                terminal,
+                sync,
             });
 
             #[cfg(desktop)]
@@ -1008,10 +1198,20 @@ pub fn run() {
             import_encrypted_backup,
             lookup_dns,
             fetch_ai_models,
-            query_ai_agent
-            ,terminal_get_snapshot,
-            terminal_resize,
-            terminal_close,
+            query_ai_agent,
+            open_external_url,
+            start_wifi_sync,
+            stop_wifi_sync,
+            get_wifi_sync_status,
+            join_wifi_sync,
+            join_wifi_sync_pin,
+            get_device_identity,
+            update_device_name,
+            get_linked_devices,
+            delete_linked_device,
+            check_linked_device,
+            sync_with_linked_device,
+            allow_firewall_access,
             read_clipboard_text,
             write_clipboard_text
         ])

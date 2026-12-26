@@ -113,27 +113,98 @@ pub struct DeviceIdentity {
     pub device_id: String,
     #[serde(rename = "deviceName")]
     pub device_name: String,
-    #[serde(rename = "deviceType")]
-    pub device_type: String, // "desktop" | "mobile" | "laptop"
-    #[serde(rename = "platform")]
-    pub platform: String,    // "windows" | "linux" | "macos" | "android" | "ios"
-    #[serde(rename = "ipAddress")]
-    pub ip_address: Option<String>,
-    #[serde(rename = "pairedAt")]
-    pub paired_at: String,
-    #[serde(rename = "lastSeen")]
-    pub last_seen: String,
-    pub status: String,      // "connected" | "disconnected" | "syncing"
+    pub platform: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SyncHandshakeRequest {
-    #[serde(rename = "senderDeviceId")]
-    pub sender_device_id: String,
-    #[serde(rename = "senderDeviceName")]
-    pub sender_device_name: String,
-    #[serde(rename = "otpCode")]
-    pub otp_code: String,
+pub struct LinkedDeviceItem {
+    #[serde(rename = "deviceId")]
+    pub device_id: String,
+    #[serde(rename = "deviceName")]
+    pub device_name: String,
+    pub platform: String,
+    #[serde(rename = "lastIp")]
+    pub last_ip: String,
+    pub port: u16,
+    #[serde(rename = "sharedKey")]
+    pub shared_key: String,
+    #[serde(rename = "lastSyncedAt")]
+    pub last_synced_at: Option<String>,
+    #[serde(rename = "lastVaultHash")]
+    pub last_vault_hash: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LinkedDeviceCheckResult {
+    #[serde(rename = "deviceId")]
+    pub device_id: String,
+    pub online: bool,
+    #[serde(rename = "inSync")]
+    pub in_sync: bool,
+    #[serde(rename = "localVaultHash")]
+    pub local_vault_hash: String,
+    #[serde(rename = "remoteVaultHash")]
+    pub remote_vault_hash: Option<String>,
+    #[serde(rename = "remoteDeviceName")]
+    pub remote_device_name: Option<String>,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SyncQrPayload {
+    pub v: u8,
+    pub host: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hosts: Vec<String>,
+    pub port: u16,
+    pub pin: String,
+    pub key: String,
+    #[serde(rename = "deviceId", default, skip_serializing_if = "Option::is_none")]
+    pub device_id: Option<String>,
+    #[serde(rename = "deviceName", default, skip_serializing_if = "Option::is_none")]
+    pub device_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub platform: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WifiSyncStatus {
+    pub active: bool,
+    pub host: String,
+    #[serde(default)]
+    pub hosts: Vec<String>,
+    pub port: u16,
+    pub pin: String,
+    #[serde(rename = "qrPayload")]
+    pub qr_payload: String,
+    #[serde(rename = "expiresAt")]
+    pub expires_at: String,
+    #[serde(rename = "lastSyncedAt")]
+    pub last_synced_at: Option<String>,
+    #[serde(rename = "lastMergedCount")]
+    pub last_merged_count: usize,
+    #[serde(rename = "deviceId", default)]
+    pub device_id: String,
+    #[serde(rename = "deviceName", default)]
+    pub device_name: String,
+    #[serde(default)]
+    pub platform: String,
+    #[serde(rename = "vaultHash", default)]
+    pub vault_hash: String,
+    #[serde(rename = "totpRemaining", default)]
+    pub totp_remaining: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SyncVaultPayload {
+    pub hosts: Vec<HostConfig>,
+    pub groups: Vec<HostGroup>,
+    pub keys: Vec<SshKeyItem>,
+    pub snippets: Vec<SnippetItem>,
+    #[serde(rename = "knownHosts")]
+    pub known_hosts: Vec<KnownHostItem>,
+    pub workspaces: Vec<SavedWorkspace>,
+    pub forwards: Vec<PortForwardRule>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

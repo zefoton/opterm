@@ -12,7 +12,8 @@ use rand::RngCore;
 use zeroize::Zeroize;
 
 use crate::models::{
-    AppSettings, HostConfig, HostGroup, KnownHostItem, PortForwardRule, SavedWorkspace, SnippetItem, SshKeyItem,
+    AppSettings, DeviceIdentity, HostConfig, HostGroup, KnownHostItem, LinkedDeviceItem,
+    PortForwardRule, SavedWorkspace, SnippetItem, SshKeyItem, SyncVaultPayload,
 };
 
 const DB_FILENAME: &str = "opterm_vault.sqlite";
@@ -233,7 +234,7 @@ impl VaultManager {
             .unwrap_or_else(|_| {
                 #[cfg(target_os = "android")]
                 {
-                    PathBuf::from("/data/data/com.zefoton.labs.opterm.mobile/files")
+                    PathBuf::from("/data/data/com.zefoton.opterm.mobile/files")
                 }
                 #[cfg(not(target_os = "android"))]
                 {
@@ -248,6 +249,21 @@ impl VaultManager {
         let _ = fs::create_dir_all(&app_dir);
 
         let db_path = app_dir.join(DB_FILENAME);
+        // Seamless automatic vault migration from legacy com.zefoton.labs.opterm identifier
+        if !db_path.exists() {
+            if let Some(parent) = app_dir.parent() {
+                let legacy_dir = parent.join("com.zefoton.labs.opterm");
+                let legacy_db = legacy_dir.join(DB_FILENAME);
+                if legacy_db.exists() {
+                    let _ = fs::copy(&legacy_db, &db_path);
+                    let legacy_mk = legacy_dir.join(".vault_mk");
+                    let target_mk = app_dir.join(".vault_mk");
+                    if legacy_mk.exists() && !target_mk.exists() {
+                        let _ = fs::copy(&legacy_mk, &target_mk);
+                    }
+                }
+            }
+        }
         let conn = match Connection::open(&db_path) {
             Ok(c) => c,
             Err(e) => {
@@ -415,20 +431,15 @@ impl VaultManager {
                 value TEXT NOT NULL
             );
 
-            CREATE TABLE IF NOT EXISTS paired_devices (
+            CREATE TABLE IF NOT EXISTS linked_devices (
                 device_id TEXT PRIMARY KEY,
                 device_name TEXT NOT NULL,
-                device_type TEXT NOT NULL,
                 platform TEXT NOT NULL,
-                ip_address TEXT,
-                paired_at TEXT NOT NULL,
-                last_seen TEXT NOT NULL,
-                status TEXT NOT NULL
-            );
-
-            CREATE TABLE IF NOT EXISTS local_identity (
-                key TEXT PRIMARY KEY,
-                value TEXT NOT NULL
+                last_ip TEXT NOT NULL,
+                port INTEGER NOT NULL DEFAULT 42890,
+                shared_key TEXT NOT NULL,
+                last_synced_at TEXT,
+                last_vault_hash TEXT
             );
             ",
         )?;
@@ -440,6 +451,8 @@ impl VaultManager {
         let _ = conn.execute("ALTER TABLE port_forwards ADD COLUMN bytes_received INTEGER NOT NULL DEFAULT 0", []);
         // Ensure no stale running tunnels remain after an ungraceful close or kill
         let _ = conn.execute("UPDATE port_forwards SET active = 0, status = 'stopped'", []);
+        // Clean legacy synthetic sys-* known_hosts entries imported with truncated base64
+        let _ = conn.execute("DELETE FROM known_hosts WHERE id LIKE 'sys-%'", []);
 
         // Ensure default settings exist if not already stored
         let settings_count: i64 = conn
@@ -936,52 +949,6 @@ impl VaultManager {
     pub async fn get_known_hosts(&self) -> Vec<KnownHostItem> {
         let conn = self.conn.lock().await;
 
-        // Auto-sync from system ~/.ssh/known_hosts if available and table is sparse
-        if let Some(user_dirs) = dirs_known_hosts_path() {
-            if user_dirs.exists() {
-                if let Ok(content) = fs::read_to_string(&user_dirs) {
-                    for line in content.lines() {
-                        let line = line.trim();
-                        if line.is_empty() || line.starts_with('#') {
-                            continue;
-                        }
-                        let parts: Vec<&str> = line.split_whitespace().collect();
-                        if parts.len() >= 3 {
-                            let raw_host = parts[0];
-                            let key_type = parts[1];
-                            let raw_pub = parts[2];
-
-                            // Clean host format (e.g., [1.2.3.4]:22 or 1.2.3.4)
-                            let (hostname, port) = if raw_host.starts_with('[') && raw_host.contains("]:") {
-                                let sub = &raw_host[1..];
-                                let mut split = sub.split("]:");
-                                let h = split.next().unwrap_or(raw_host);
-                                let p = split.next().and_then(|p| p.parse::<u16>().ok()).unwrap_or(22);
-                                (h.to_string(), p)
-                            } else {
-                                (raw_host.to_string(), 22)
-                            };
-
-                            // Generate SHA256 fingerprint representation
-                            let short_fp = if raw_pub.len() > 32 {
-                                format!("SHA256:{}", &raw_pub[raw_pub.len() - 32..])
-                            } else {
-                                format!("SHA256:{}", raw_pub)
-                            };
-
-                            let id = format!("sys-{}-{}", hostname, port);
-                            let now = chrono::Utc::now().to_rfc3339();
-
-                            let _ = conn.execute(
-                                "INSERT OR IGNORE INTO known_hosts (id, hostname, port, key_type, fingerprint, trusted, first_seen) VALUES (?, ?, ?, ?, ?, 1, ?)",
-                                params![id, hostname, port as i64, key_type, short_fp, now],
-                            );
-                        }
-                    }
-                }
-            }
-        }
-
         let mut stmt = match conn.prepare("SELECT id, hostname, port, key_type, fingerprint, trusted, first_seen FROM known_hosts ORDER BY first_seen DESC") {
             Ok(s) => s,
             Err(_) => return Vec::new(),
@@ -1017,6 +984,11 @@ impl VaultManager {
     pub async fn save_known_host(&self, host: KnownHostItem) -> Result<()> {
         let conn = self.conn.lock().await;
         let trusted_i = if host.trusted { 1 } else { 0 };
+        // Remove any previous record for the exact (hostname, port, key_type) before inserting
+        let _ = conn.execute(
+            "DELETE FROM known_hosts WHERE LOWER(hostname) = LOWER(?) AND port = ? AND LOWER(key_type) = LOWER(?)",
+            params![host.hostname, host.port as i64, host.key_type],
+        );
         conn.execute(
             "INSERT OR REPLACE INTO known_hosts (id, hostname, port, key_type, fingerprint, trusted, first_seen) VALUES (?, ?, ?, ?, ?, ?, ?)",
             params![host.id, host.hostname, host.port as i64, host.key_type, host.fingerprint, trusted_i, host.first_seen],
@@ -1425,5 +1397,233 @@ mod tests {
         assert_eq!(forwards[0].status, "stopped");
 
         let _ = fs::remove_dir_all(&dir);
+    }
+}
+
+impl VaultManager {
+    pub async fn export_sync_payload(&self) -> Result<SyncVaultPayload> {
+        let hosts = self.get_hosts().await;
+        let groups = self.get_groups().await;
+        let keys = self.get_ssh_keys().await;
+        let snippets = self.get_snippets().await;
+        let known_hosts = self.get_known_hosts().await;
+        let workspaces = self.get_workspaces().await;
+        let mut forwards = self.get_port_forwards().await;
+        for f in &mut forwards {
+            f.active = false;
+            f.status = "stopped".to_string();
+        }
+        Ok(SyncVaultPayload {
+            hosts,
+            groups,
+            keys,
+            snippets,
+            known_hosts,
+            workspaces,
+            forwards,
+        })
+    }
+
+    pub async fn merge_sync_payload(&self, remote: SyncVaultPayload) -> Result<usize> {
+        let mut merged = 0usize;
+
+        let local_groups = self.get_groups().await;
+        let local_group_ids: std::collections::HashSet<String> =
+            local_groups.into_iter().map(|g| g.id).collect();
+        for g in remote.groups {
+            if !local_group_ids.contains(&g.id) {
+                self.save_group(g).await?;
+                merged += 1;
+            }
+        }
+
+        let local_keys = self.get_ssh_keys().await;
+        let local_key_ids: std::collections::HashSet<String> =
+            local_keys.into_iter().map(|k| k.id).collect();
+        for k in remote.keys {
+            if !local_key_ids.contains(&k.id) {
+                self.save_ssh_key(k).await?;
+                merged += 1;
+            }
+        }
+
+        let local_hosts = self.get_hosts().await;
+        let local_host_map: std::collections::HashMap<String, HostConfig> =
+            local_hosts.into_iter().map(|h| (h.id.clone(), h)).collect();
+        for h in remote.hosts {
+            match local_host_map.get(&h.id) {
+                None => {
+                    self.save_host(h).await?;
+                    merged += 1;
+                }
+                Some(existing) => {
+                    if h.updated_at > existing.updated_at {
+                        self.save_host(h).await?;
+                        merged += 1;
+                    }
+                }
+            }
+        }
+
+        let local_snippets = self.get_snippets().await;
+        let local_snippet_ids: std::collections::HashSet<String> =
+            local_snippets.into_iter().map(|s| s.id).collect();
+        for s in remote.snippets {
+            if !local_snippet_ids.contains(&s.id) {
+                self.save_snippet(s).await?;
+                merged += 1;
+            }
+        }
+
+        let local_kh = self.get_known_hosts().await;
+        let local_kh_keys: std::collections::HashSet<(String, u16, String)> = local_kh
+            .into_iter()
+            .map(|k| (k.hostname.to_lowercase(), k.port, k.key_type.to_lowercase()))
+            .collect();
+        for kh in remote.known_hosts {
+            if !local_kh_keys.contains(&(kh.hostname.to_lowercase(), kh.port, kh.key_type.to_lowercase())) {
+                self.save_known_host(kh).await?;
+                merged += 1;
+            }
+        }
+
+        let local_ws = self.get_workspaces().await;
+        let local_ws_ids: std::collections::HashSet<String> =
+            local_ws.into_iter().map(|w| w.id).collect();
+        for w in remote.workspaces {
+            if !local_ws_ids.contains(&w.id) {
+                self.save_workspace(w).await?;
+                merged += 1;
+            }
+        }
+
+        let local_fwds = self.get_port_forwards().await;
+        let local_fwd_ids: std::collections::HashSet<String> =
+            local_fwds.into_iter().map(|f| f.id).collect();
+        for mut f in remote.forwards {
+            if !local_fwd_ids.contains(&f.id) {
+                f.active = false;
+                f.status = "stopped".to_string();
+                self.save_port_forward(f).await?;
+                merged += 1;
+            }
+        }
+
+        Ok(merged)
+    }
+
+    pub async fn get_or_create_device_identity(&self) -> DeviceIdentity {
+        let conn = self.conn.lock().await;
+        if let Ok(json) = conn.query_row::<String, _, _>(
+            "SELECT value FROM app_settings WHERE key = 'device_identity'",
+            [],
+            |r| r.get(0),
+        ) {
+            if let Ok(ident) = serde_json::from_str::<DeviceIdentity>(&json) {
+                return ident;
+            }
+        }
+
+        let host_label = std::env::var("COMPUTERNAME")
+            .or_else(|_| std::env::var("HOSTNAME"))
+            .unwrap_or_else(|_| "OpTerm-Workstation".to_string());
+        let platform = if cfg!(target_os = "windows") {
+            "windows"
+        } else if cfg!(target_os = "linux") {
+            "linux"
+        } else {
+            "desktop"
+        }
+        .to_string();
+
+        let ident = DeviceIdentity {
+            device_id: uuid::Uuid::new_v4().to_string(),
+            device_name: host_label,
+            platform,
+        };
+        let json = serde_json::to_string(&ident).unwrap_or_default();
+        let _ = conn.execute(
+            "INSERT OR REPLACE INTO app_settings (key, value) VALUES ('device_identity', ?)",
+            params![json],
+        );
+        ident
+    }
+
+    pub async fn update_device_name(&self, new_name: &str) -> Result<DeviceIdentity> {
+        let mut ident = self.get_or_create_device_identity().await;
+        let trimmed = new_name.trim();
+        if !trimmed.is_empty() {
+            ident.device_name = trimmed.to_string();
+        }
+        let conn = self.conn.lock().await;
+        let json = serde_json::to_string(&ident)?;
+        conn.execute(
+            "INSERT OR REPLACE INTO app_settings (key, value) VALUES ('device_identity', ?)",
+            params![json],
+        )?;
+        Ok(ident)
+    }
+
+    pub async fn get_linked_devices(&self) -> Vec<LinkedDeviceItem> {
+        let conn = self.conn.lock().await;
+        let Ok(mut stmt) = conn.prepare(
+            "SELECT device_id, device_name, platform, last_ip, port, shared_key, last_synced_at, last_vault_hash FROM linked_devices ORDER BY device_name ASC",
+        ) else {
+            return Vec::new();
+        };
+        let Ok(rows) = stmt.query_map([], |row| {
+            let enc_key: String = row.get(5)?;
+            Ok(LinkedDeviceItem {
+                device_id: row.get(0)?,
+                device_name: row.get(1)?,
+                platform: row.get(2)?,
+                last_ip: row.get(3)?,
+                port: row.get::<_, i64>(4)? as u16,
+                shared_key: self.decrypt_field(&enc_key),
+                last_synced_at: row.get(6)?,
+                last_vault_hash: row.get(7)?,
+            })
+        }) else {
+            return Vec::new();
+        };
+        rows.filter_map(|r| r.ok()).collect()
+    }
+
+    pub async fn save_linked_device(&self, item: LinkedDeviceItem) -> Result<()> {
+        let conn = self.conn.lock().await;
+        let enc_key = self.encrypt_field(&item.shared_key);
+        conn.execute(
+            "INSERT OR REPLACE INTO linked_devices (device_id, device_name, platform, last_ip, port, shared_key, last_synced_at, last_vault_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            params![
+                item.device_id,
+                item.device_name,
+                item.platform,
+                item.last_ip,
+                item.port as i64,
+                enc_key,
+                item.last_synced_at,
+                item.last_vault_hash,
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub async fn delete_linked_device(&self, device_id: &str) -> Result<()> {
+        let conn = self.conn.lock().await;
+        conn.execute("DELETE FROM linked_devices WHERE device_id = ?", params![device_id])?;
+        Ok(())
+    }
+
+    pub async fn compute_vault_hash(&self) -> String {
+        let Ok(payload) = self.export_sync_payload().await else {
+            return String::new();
+        };
+        let bytes = serde_json::to_vec(&payload).unwrap_or_default();
+        let digest = ring::digest::digest(&ring::digest::SHA256, &bytes);
+        let mut hex = String::with_capacity(32);
+        for b in digest.as_ref().iter().take(16) {
+            hex.push_str(&format!("{:02x}", b));
+        }
+        hex
     }
 }

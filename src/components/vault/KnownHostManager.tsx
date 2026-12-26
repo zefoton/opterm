@@ -7,13 +7,23 @@ import {
   Trash2,
   LayoutGrid,
   List,
+  Copy,
+  Check,
 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
+import { TauriIpcService } from '../../services/tauriIpc';
 
 export const KnownHostManager: React.FC = () => {
   const { knownHosts, deleteKnownHost } = useAppStore();
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const handleCopyText = (id: string, text: string) => {
+    TauriIpcService.writeClipboardText(text).catch(() => {});
+    setCopiedId(id);
+    setTimeout(() => setCopiedId(null), 1500);
+  };
 
   return (
     <div className="h-full w-full flex flex-col p-6 bg-slate-950 overflow-y-auto select-none">
@@ -93,9 +103,19 @@ export const KnownHostManager: React.FC = () => {
                   )}
                 </div>
 
-                <div className="p-2 rounded-lg bg-slate-950/70 border border-slate-800/80 text-[11px] text-slate-300 font-mono break-all flex items-start space-x-1.5">
-                  <Fingerprint size={13} className="text-slate-500 shrink-0 mt-0.5" />
-                  <span className="select-text">{host.fingerprint}</span>
+                <div className="p-2 rounded-lg bg-slate-950/70 border border-slate-800/80 text-[11px] text-slate-300 font-mono break-all flex items-start justify-between gap-2">
+                  <div className="flex items-start space-x-1.5 min-w-0">
+                    <Fingerprint size={13} className="text-slate-500 shrink-0 mt-0.5" />
+                    <span className="select-text break-all">{host.fingerprint}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleCopyText(`fp-${host.id}`, host.fingerprint)}
+                    className="p-1 text-slate-400 hover:text-emerald-400 hover:bg-slate-800 rounded transition-colors cursor-pointer shrink-0"
+                    title="Copy Fingerprint"
+                  >
+                    {copiedId === `fp-${host.id}` ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
+                  </button>
                 </div>
               </div>
 
@@ -149,10 +169,28 @@ export const KnownHostManager: React.FC = () => {
                 </div>
               </div>
 
-              <div className="flex items-center space-x-3 self-end md:self-auto shrink-0">
-                <div className="text-[11px] text-slate-500 font-mono">
+              <div className="flex items-center space-x-2 self-end md:self-auto shrink-0">
+                <div className="text-[11px] text-slate-500 font-mono mr-1">
                   First verified: {new Date(host.firstSeen).toLocaleDateString()}
                 </div>
+                <button
+                  type="button"
+                  onClick={() => handleCopyText(`host-${host.id}`, `${host.hostname}:${host.port}`)}
+                  className="px-2 py-1 text-[11px] bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg flex items-center space-x-1 transition-colors cursor-pointer"
+                  title="Copy Host:Port"
+                >
+                  {copiedId === `host-${host.id}` ? <Check size={11} className="text-emerald-400" /> : <Copy size={11} />}
+                  <span>Host</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleCopyText(`fp-${host.id}`, host.fingerprint)}
+                  className="px-2 py-1 text-[11px] bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg flex items-center space-x-1 transition-colors cursor-pointer"
+                  title="Copy Fingerprint"
+                >
+                  {copiedId === `fp-${host.id}` ? <Check size={11} className="text-emerald-400" /> : <Copy size={11} />}
+                  <span>Fingerprint</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => setDeleteConfirmId(host.id)}

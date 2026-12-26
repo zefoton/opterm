@@ -12,6 +12,8 @@ import {
   X,
   LucideIcon,
   Monitor,
+  Layers,
+  ShieldCheck,
 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { TauriIpcService } from '../../services/tauriIpc';
@@ -89,6 +91,7 @@ export const CommandPalette: React.FC = () => {
       icon: Code2,
       action: async () => {
         if (activePaneId) {
+          setCurrentView('terminals');
           await TauriIpcService.writePty(activePaneId, `${s.command}\r`);
         }
         setCommandPaletteOpen(false);
@@ -152,6 +155,50 @@ export const CommandPalette: React.FC = () => {
       },
     },
     {
+      id: 'view-workspaces',
+      type: 'view',
+      title: 'Navigate: Multi-Server Workspaces',
+      subtitle: 'Launch saved split-pane server groups',
+      icon: Layers,
+      action: () => {
+        setCurrentView('workspaces');
+        setCommandPaletteOpen(false);
+      },
+    },
+    {
+      id: 'view-linked_devices',
+      type: 'view',
+      title: 'Navigate: Linked Devices & Sync',
+      subtitle: 'Check connected devices, status & sync vault',
+      icon: FolderSync,
+      action: () => {
+        setCurrentView('linked_devices');
+        setCommandPaletteOpen(false);
+      },
+    },
+    {
+      id: 'view-snippets',
+      type: 'view',
+      title: 'Navigate: Command Snippets',
+      subtitle: 'Manage reusable shell commands & scripts',
+      icon: Code2,
+      action: () => {
+        setCurrentView('snippets');
+        setCommandPaletteOpen(false);
+      },
+    },
+    {
+      id: 'view-known-hosts',
+      type: 'view',
+      title: 'Navigate: Known Hosts',
+      subtitle: 'Inspect verified SSH host fingerprints',
+      icon: ShieldCheck,
+      action: () => {
+        setCurrentView('known_hosts');
+        setCommandPaletteOpen(false);
+      },
+    },
+    {
       id: 'action-ai',
       type: 'view',
       title: 'Open OpTerm Assistant',
@@ -201,8 +248,14 @@ export const CommandPalette: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-start justify-center pt-24 p-4 select-none">
-      <div className="w-full max-w-xl bg-slate-900 border border-slate-800 rounded-xl shadow-2xl overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-100">
+    <div
+      onClick={() => setCommandPaletteOpen(false)}
+      className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-start justify-center pt-24 p-4 select-none"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-xl bg-slate-900 border border-slate-800 rounded-xl shadow-2xl overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-100"
+      >
         {/* Search Input Box */}
         <div className="p-3 border-b border-slate-800 flex items-center space-x-3 bg-slate-950/80">
           <img src={logoImg} alt="OpTerm" className="w-4 h-4 object-contain drop-shadow-[0_0_6px_rgba(16,185,129,0.5)] shrink-0" />

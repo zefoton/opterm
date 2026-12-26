@@ -13,8 +13,10 @@ import {
   ChevronDown,
   Layers,
   Check,
+  Copy,
 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
+import { TauriIpcService } from '../../services/tauriIpc';
 import { HostConfig, HostGroup, SavedWorkspace } from '../../types';
 import { OsDistroIcon, getOsLabel } from '../common/OsDistroIcon';
 import logoImg from '../../assets/logo.png';
@@ -64,6 +66,13 @@ export const HostManager: React.FC = () => {
   // Rename group modal
   const [renameTarget, setRenameTarget] = useState<{ id: string; name: string } | null>(null);
   const [renamedName, setRenamedName] = useState('');
+  const [copiedHostId, setCopiedHostId] = useState<string | null>(null);
+
+  const handleCopyHostAddress = (host: HostConfig) => {
+    TauriIpcService.writeClipboardText(`${host.username}@${host.hostname}:${host.port}`).catch(() => {});
+    setCopiedHostId(host.id);
+    setTimeout(() => setCopiedHostId(null), 1500);
+  };
 
   // Multi-select hosts for Workspaces feature
   const [selectedHostIds, setSelectedHostIds] = useState<string[]>([]);
@@ -167,74 +176,23 @@ export const HostManager: React.FC = () => {
   const renderOsBadge = (distro?: string) => {
     const d = (distro || 'linux').toLowerCase();
     let badgeColor = 'bg-slate-800 text-slate-300 border-slate-700';
-    let label = 'Linux';
-
-    if (d.includes('ubuntu')) {
-      badgeColor = 'bg-orange-500/15 text-orange-400 border-orange-500/30';
-      label = 'Ubuntu';
-    } else if (d.includes('debian')) {
-      badgeColor = 'bg-rose-500/15 text-rose-400 border-rose-500/30';
-      label = 'Debian';
-    } else if (d.includes('arch')) {
-      badgeColor = 'bg-cyan-500/15 text-cyan-400 border-cyan-500/30';
-      label = 'Arch';
-    } else if (d.includes('fedora')) {
-      badgeColor = 'bg-blue-500/15 text-blue-400 border-blue-500/30';
-      label = 'Fedora';
-    } else if (d.includes('alpine')) {
-      badgeColor = 'bg-sky-500/15 text-sky-400 border-sky-500/30';
-      label = 'Alpine';
-    } else if (d.includes('suse')) {
-      badgeColor = 'bg-emerald-600/15 text-emerald-400 border-emerald-600/30';
-      label = 'openSUSE';
-    } else if (d.includes('freebsd') || d.includes('bsd')) {
-      badgeColor = 'bg-rose-600/15 text-rose-400 border-rose-600/30';
-      label = 'FreeBSD';
-    } else if (d.includes('oracle')) {
-      badgeColor = 'bg-red-600/15 text-red-400 border-red-600/30';
-      label = 'Oracle';
-    } else if (d.includes('raspberry')) {
-      badgeColor = 'bg-pink-500/15 text-pink-400 border-pink-500/30';
-      label = 'Raspberry Pi';
-    } else if (d.includes('proxmox')) {
-      badgeColor = 'bg-amber-600/15 text-amber-400 border-amber-600/30';
-      label = 'Proxmox';
-    } else if (d.includes('docker')) {
-      badgeColor = 'bg-blue-500/15 text-blue-400 border-blue-500/30';
-      label = 'Docker';
-    } else if (d.includes('kubernetes')) {
-      badgeColor = 'bg-indigo-500/15 text-indigo-400 border-indigo-500/30';
-      label = 'Kubernetes';
-    } else if (d.includes('aws')) {
-      badgeColor = 'bg-amber-500/15 text-amber-400 border-amber-500/30';
-      label = 'AWS';
-    } else if (d.includes('digitalocean')) {
-      badgeColor = 'bg-blue-500/15 text-blue-400 border-blue-500/30';
-      label = 'DigitalOcean';
-    } else if (d.includes('google') || d.includes('gcp')) {
-      badgeColor = 'bg-sky-500/15 text-sky-400 border-sky-500/30';
-      label = 'GCP';
-    } else if (d.includes('centos')) {
-      badgeColor = 'bg-purple-500/15 text-purple-400 border-purple-500/30';
-      label = 'CentOS';
-    } else if (d.includes('rhel') || d.includes('redhat')) {
-      badgeColor = 'bg-red-500/15 text-red-400 border-red-500/30';
-      label = 'RHEL';
-    } else if (d.includes('amazon')) {
-      badgeColor = 'bg-amber-500/15 text-amber-400 border-amber-500/30';
-      label = 'Amazon';
-    } else if (d.includes('windows')) {
-      badgeColor = 'bg-blue-600/15 text-blue-400 border-blue-600/30';
-      label = 'Windows';
-    } else if (d.includes('macos') || d.includes('darwin')) {
-      badgeColor = 'bg-slate-700/30 text-slate-200 border-slate-600';
-      label = 'macOS';
-    }
+    if (d.includes('ubuntu')) badgeColor = 'bg-orange-500/15 text-orange-400 border-orange-500/30';
+    else if (d.includes('debian') || d.includes('freebsd') || d.includes('bsd')) badgeColor = 'bg-rose-500/15 text-rose-400 border-rose-500/30';
+    else if (d.includes('arch')) badgeColor = 'bg-cyan-500/15 text-cyan-400 border-cyan-500/30';
+    else if (d.includes('fedora') || d.includes('docker') || d.includes('digitalocean') || d.includes('windows')) badgeColor = 'bg-blue-500/15 text-blue-400 border-blue-500/30';
+    else if (d.includes('alpine') || d.includes('google') || d.includes('gcp')) badgeColor = 'bg-sky-500/15 text-sky-400 border-sky-500/30';
+    else if (d.includes('suse')) badgeColor = 'bg-emerald-600/15 text-emerald-400 border-emerald-600/30';
+    else if (d.includes('oracle') || d.includes('rhel') || d.includes('redhat')) badgeColor = 'bg-red-500/15 text-red-400 border-red-500/30';
+    else if (d.includes('raspberry')) badgeColor = 'bg-pink-500/15 text-pink-400 border-pink-500/30';
+    else if (d.includes('proxmox') || d.includes('amazon') || d.includes('aws')) badgeColor = 'bg-amber-500/15 text-amber-400 border-amber-500/30';
+    else if (d.includes('kubernetes')) badgeColor = 'bg-indigo-500/15 text-indigo-400 border-indigo-500/30';
+    else if (d.includes('centos')) badgeColor = 'bg-purple-500/15 text-purple-400 border-purple-500/30';
+    else if (d.includes('macos') || d.includes('darwin')) badgeColor = 'bg-slate-700/30 text-slate-200 border-slate-600';
 
     return (
       <span className={`inline-flex items-center gap-1.5 text-[10px] font-mono font-medium px-2 py-0.5 rounded-md border ${badgeColor}`}>
         <OsDistroIcon distro={distro} size={12} />
-        <span>{label}</span>
+        <span>{getOsLabel(distro)}</span>
       </span>
     );
   };
@@ -554,8 +512,16 @@ export const HostManager: React.FC = () => {
                       )}
                     </div>
 
-                    <div className="flex items-center space-x-1.5">
+                    <div className="flex items-center space-x-1">
                       {renderOsBadge(host.osDistro)}
+                      <button
+                        type="button"
+                        onClick={() => handleCopyHostAddress(host)}
+                        className="p-1 text-slate-400 hover:text-emerald-400 hover:bg-slate-800 rounded transition-colors cursor-pointer"
+                        title="Copy SSH Address (user@host:port)"
+                      >
+                        {copiedHostId === host.id ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                      </button>
                       <button
                         type="button"
                         onClick={() => openDrawer('config', host)}
@@ -705,6 +671,14 @@ export const HostManager: React.FC = () => {
                   >
                     <Play className="w-3 h-3 fill-current" />
                     <span>Connect</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleCopyHostAddress(host)}
+                    className="p-1 text-slate-400 hover:text-emerald-400 transition-colors cursor-pointer"
+                    title="Copy SSH Address (user@host:port)"
+                  >
+                    {copiedHostId === host.id ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
                   </button>
                   <button
                     type="button"

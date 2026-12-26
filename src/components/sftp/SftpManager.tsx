@@ -723,7 +723,7 @@ export const SftpManager: React.FC = () => {
           <button
             type="button"
             onClick={() => {
-              navigator.clipboard.writeText(contextMenu.item.path);
+              TauriIpcService.writeClipboardText(contextMenu.item.path).catch(() => {});
               setContextMenu(null);
             }}
             className="w-full text-left px-3 py-1.5 hover:bg-slate-800 text-slate-200 flex items-center space-x-2"

@@ -1,13 +1,16 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { Allotment } from 'allotment';
 import 'allotment/dist/style.css';
 import { Terminal, Plus } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { TerminalPaneNode } from '../../types';
 import { TerminalPaneComponent } from './TerminalPaneComponent';
-import { SettingsView } from '../settings/SettingsView';
 import { ServerSelectDropdown } from '../common/ServerSelectDropdown';
 import logoImg from '../../assets/logo.png';
+
+const SettingsView = lazy(() =>
+  import('../settings/SettingsView').then((m) => ({ default: m.SettingsView }))
+);
 
 const SplitNodeRenderer: React.FC<{ node: TerminalPaneNode }> = ({ node }) => {
   if (node.type === 'leaf' && node.paneId) {
@@ -123,14 +126,16 @@ export const TerminalWorkspace: React.FC = () => {
             >
               {tab.isSettings ? (
                 <div className="h-full w-full overflow-hidden bg-slate-950">
-                  <SettingsView onBack={() => {
-                    const nonSettingsTabs = tabs.filter((t) => !t.isSettings && t.id !== tab.id);
-                    if (nonSettingsTabs.length > 0) {
-                      useAppStore.getState().setActiveTabId(nonSettingsTabs[nonSettingsTabs.length - 1].id);
-                    } else {
-                      useAppStore.getState().closeTerminalTab(tab.id);
-                    }
-                  }} />
+                  <Suspense fallback={<div className="flex-1 flex items-center justify-center h-full text-xs text-slate-500">Loading settings...</div>}>
+                    <SettingsView onBack={() => {
+                      const nonSettingsTabs = tabs.filter((t) => !t.isSettings && t.id !== tab.id);
+                      if (nonSettingsTabs.length > 0) {
+                        useAppStore.getState().setActiveTabId(nonSettingsTabs[nonSettingsTabs.length - 1].id);
+                      } else {
+                        useAppStore.getState().closeTerminalTab(tab.id);
+                      }
+                    }} />
+                  </Suspense>
                 </div>
               ) : (
                 <SplitNodeRenderer node={tab.rootNode} />

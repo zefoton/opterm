@@ -5,10 +5,6 @@ import { ContextualDrawer } from './components/layout/ContextualDrawer';
 import { CommandPalette } from './components/layout/CommandPalette';
 import { TerminalWorkspace } from './components/terminal/TerminalWorkspace';
 import { HostManager } from './components/vault/HostManager';
-import { BottomBar } from './components/layout/BottomBar';
-import { MobileMainView } from './components/mobile/MobileMainView';
-import { MobileSubViewWrapper } from './components/mobile/MobileSubViewWrapper';
-import { useIsMobile } from './hooks/useIsMobile';
 import { useAppStore } from './store/useAppStore';
 import { TauriIpcService } from './services/tauriIpc';
 
@@ -20,6 +16,7 @@ const KnownHostManager = lazy(() => import('./components/vault/KnownHostManager'
 const SftpManager = lazy(() => import('./components/sftp/SftpManager').then((m) => ({ default: m.SftpManager })));
 const WorkspaceManager = lazy(() => import('./components/vault/WorkspaceManager').then((m) => ({ default: m.WorkspaceManager })));
 const NetworkToolsView = lazy(() => import('./components/net_tools/NetworkToolsView').then((m) => ({ default: m.NetworkToolsView })));
+const LinkedDevicesView = lazy(() => import('./components/vault/LinkedDevicesView').then((m) => ({ default: m.LinkedDevicesView })));
 const OnboardingWizard = lazy(() => import('./components/onboarding/OnboardingWizard').then((m) => ({ default: m.OnboardingWizard })));
 
 export const App: React.FC = () => {
@@ -44,21 +41,47 @@ export const App: React.FC = () => {
     loadInitialData();
   }, [loadInitialData]);
 
-  const isMobile = useIsMobile();
-  const [mobileActiveView, setMobileActiveView] = React.useState<string | null>(null);
-
-  // Sync mobile active view when currentView changes
+  // Listen for opterm://user@host:port deep-links
   useEffect(() => {
-    if (isMobile) {
-      if (currentView === 'terminals') {
-        setMobileActiveView('terminals');
-      } else if (currentView === 'hosts') {
-        setMobileActiveView(null);
-      } else {
-        setMobileActiveView(currentView);
+    let unlisten: (() => void) | undefined;
+    TauriIpcService.listenOptermDeepLink((url) => {
+      try {
+        const cleaned = url.replace(/^opterm:\/\//i, '');
+        const [userPart, hostPortPart] = cleaned.includes('@')
+          ? cleaned.split('@', 2)
+          : ['root', cleaned];
+        const [hostname, portStr] = hostPortPart.split(':', 2);
+        const port = parseInt(portStr || '22', 10) || 22;
+        if (!hostname) return;
+
+        const state = useAppStore.getState();
+        const existing = state.hosts.find(
+          (h) => h.hostname === hostname && h.port === port && h.username === userPart
+        );
+        if (existing) {
+          state.openTerminalTab(existing);
+        } else {
+          state.openDrawer('config', {
+            id: `host-${Date.now()}`,
+            name: hostname,
+            hostname,
+            port,
+            username: userPart || 'root',
+            authType: 'password',
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+          });
+        }
+      } catch (err) {
+        console.warn('[App] Failed parsing opterm:// deep-link:', err);
       }
-    }
-  }, [currentView, isMobile]);
+    }).then((fn) => {
+      unlisten = fn;
+    });
+    return () => {
+      if (unlisten) unlisten();
+    };
+  }, []);
 
   // Window-level hotkeys & desktop browser behavior prevention (Desktop Rules)
   useEffect(() => {
@@ -68,8 +91,9 @@ export const App: React.FC = () => {
         e.preventDefault();
       }
 
-      // Terminal Font Zoom (Ctrl + Plus, Ctrl + Minus)
-      if (e.ctrlKey || e.metaKey) {
+      // Terminal Font Zoom (Ctrl + Plus, Ctrl + Minus) — skip when inside xterm canvas (handled by TerminalPaneComponent)
+      const inXterm = (e.target as HTMLElement | null)?.closest?.('.xterm');
+      if ((e.ctrlKey || e.metaKey) && !inXterm) {
         if (e.key === '=' || e.key === '+' || e.code === 'NumpadAdd' || e.code === 'Equal') {
           e.preventDefault();
           const s = useAppStore.getState().settings;
@@ -111,8 +135,8 @@ export const App: React.FC = () => {
         useAppStore.getState().openSettingsTab();
       }
 
-      // Ctrl+L: Launch Local Shell
-      if ((e.ctrlKey || e.metaKey) && (e.key === 'l' || e.key === 'L') && !e.shiftKey) {
+      // Ctrl+Shift+L: Launch Local Shell (preserve Ctrl+L for terminal clear-screen)
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'L' || e.key === 'l')) {
         e.preventDefault();
         useAppStore.getState().openLocalTerminal();
       }
@@ -220,12 +244,6 @@ export const App: React.FC = () => {
                 <TerminalWorkspace />
               </div>
 
-              {/* Mobile Main Menu / Dashboard when isMobile and currentView === 'hosts' */}
-              {isMobile && currentView === 'hosts' && !mobileActiveView && (
-                <MobileMainView onSelectOption={(opt) => setMobileActiveView(opt)} />
-              )}
-
-              {/* When on Mobile and a subview is selected, render inside MobileSubViewWrapper */}
               <Suspense
                 fallback={
                   <div className="flex-1 flex items-center justify-center text-xs text-slate-500">
@@ -233,102 +251,23 @@ export const App: React.FC = () => {
                   </div>
                 }
               >
-              {isMobile ? (
-                <>
-                  {mobileActiveView === 'hosts_list' && (
-                    <MobileSubViewWrapper
-                      title="Hosts & Servers"
-                      subtitle="Kelola server & grup SSH"
-                      onBack={() => setMobileActiveView(null)}
-                    >
-                      <HostManager />
-                    </MobileSubViewWrapper>
-                  )}
-                  {mobileActiveView === 'workspaces' && (
-                    <MobileSubViewWrapper
-                      title="Workspaces"
-                      subtitle="Multi-server layouts"
-                      onBack={() => setMobileActiveView(null)}
-                    >
-                      <WorkspaceManager />
-                    </MobileSubViewWrapper>
-                  )}
-                  {mobileActiveView === 'sftp' && (
-                    <MobileSubViewWrapper
-                      title="SFTP Manager"
-                      subtitle="File transfers & remote storage"
-                      onBack={() => setMobileActiveView(null)}
-                    >
-                      <SftpManager />
-                    </MobileSubViewWrapper>
-                  )}
-                  {mobileActiveView === 'keys' && (
-                    <MobileSubViewWrapper
-                      title="SSH Keychain"
-                      subtitle="Kunci privat & sertifikat"
-                      onBack={() => setMobileActiveView(null)}
-                    >
-                      <KeyManager />
-                    </MobileSubViewWrapper>
-                  )}
-                  {mobileActiveView === 'forwards' && (
-                    <MobileSubViewWrapper
-                      title="Port Forwarding"
-                      subtitle="SSH Tunnels & Ports"
-                      onBack={() => setMobileActiveView(null)}
-                    >
-                      <PortForwardManager />
-                    </MobileSubViewWrapper>
-                  )}
-                  {mobileActiveView === 'snippets' && (
-                    <MobileSubViewWrapper
-                      title="Command Snippets"
-                      subtitle="Simpan & jalankan skrip cepat"
-                      onBack={() => setMobileActiveView(null)}
-                    >
-                      <SnippetManager />
-                    </MobileSubViewWrapper>
-                  )}
-                  {mobileActiveView === 'net_tools' && (
-                    <MobileSubViewWrapper
-                      title="Network Tools"
-                      subtitle="Ping, Traceroute, DNS & Speedtest"
-                      onBack={() => setMobileActiveView(null)}
-                    >
-                      <NetworkToolsView />
-                    </MobileSubViewWrapper>
-                  )}
-                  {mobileActiveView === 'known_hosts' && (
-                    <MobileSubViewWrapper
-                      title="Known Hosts"
-                      subtitle="Verifikasi fingerprint & keamanan"
-                      onBack={() => setMobileActiveView(null)}
-                    >
-                      <KnownHostManager />
-                    </MobileSubViewWrapper>
-                  )}
-                </>
-              ) : (
-                /* Desktop Normal Views */
-                <>
-                  {currentView === 'hosts' && <HostManager />}
-                  {currentView === 'workspaces' && <WorkspaceManager />}
-                  {currentView === 'sftp' && <SftpManager />}
-                  {currentView === 'keys' && <KeyManager />}
-                  {currentView === 'forwards' && <PortForwardManager />}
-                  {currentView === 'snippets' && <SnippetManager />}
-                  {currentView === 'net_tools' && <NetworkToolsView />}
-                  {currentView === 'known_hosts' && <KnownHostManager />}
-                  {currentView === 'settings' && (
-                    <SettingsView
-                      onBack={() => {
-                        const tabs = useAppStore.getState().tabs;
-                        useAppStore.getState().setCurrentView(tabs.length > 0 ? 'terminals' : 'hosts');
-                      }}
-                    />
-                  )}
-                </>
-              )}
+                {currentView === 'hosts' && <HostManager />}
+                {currentView === 'workspaces' && <WorkspaceManager />}
+                {currentView === 'sftp' && <SftpManager />}
+                {currentView === 'keys' && <KeyManager />}
+                {currentView === 'forwards' && <PortForwardManager />}
+                {currentView === 'snippets' && <SnippetManager />}
+                {currentView === 'net_tools' && <NetworkToolsView />}
+                {currentView === 'known_hosts' && <KnownHostManager />}
+                {currentView === 'linked_devices' && <LinkedDevicesView />}
+                {currentView === 'settings' && (
+                  <SettingsView
+                    onBack={() => {
+                      const tabs = useAppStore.getState().tabs;
+                      useAppStore.getState().setCurrentView(tabs.length > 0 ? 'terminals' : 'hosts');
+                    }}
+                  />
+                )}
               </Suspense>
             </>
           )}
@@ -337,9 +276,6 @@ export const App: React.FC = () => {
         {/* Mutually Exclusive Right Panel (Server Config OR AI Assistant) */}
         {contextualDrawer.isOpen && <ContextualDrawer />}
       </div>
-
-      {/* Responsive Micro-Status Footer Bar & Mobile Bottom Navigation */}
-      <BottomBar />
 
       {/* Global Overlays */}
       <CommandPalette />

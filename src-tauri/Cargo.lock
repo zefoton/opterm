@@ -3228,7 +3228,7 @@ dependencies = [
 
 [[package]]
 name = "opterm"
-version = "0.1.1"
+version = "1.1.8"
 dependencies = [
  "aes-gcm 0.10.3",
  "anyhow",
@@ -3242,11 +3242,11 @@ dependencies = [
  "rand 0.8.8",
  "regex",
  "reqwest 0.12.28",
+ "ring",
  "rusqlite",
  "russh",
  "serde",
  "serde_json",
- "sha2 0.10.9",
  "tar",
  "tauri",
  "tauri-build",

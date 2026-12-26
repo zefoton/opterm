@@ -15,6 +15,7 @@ import {
   FileText,
 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
+import { TauriIpcService } from '../../services/tauriIpc';
 import { SshKeyItem } from '../../types';
 
 export const KeyManager: React.FC = () => {
@@ -22,7 +23,6 @@ export const KeyManager: React.FC = () => {
 
   const [deleteConfirmKeyId, setDeleteConfirmKeyId] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
-  const [showGenerateModal, setShowGenerateModal] = useState(false);
   const [genName, setGenName] = useState('');
   const [genType, setGenType] = useState<'ed25519' | 'rsa'>('ed25519');
   const [copiedKeyId, setCopiedKeyId] = useState<string | null>(null);
@@ -30,7 +30,7 @@ export const KeyManager: React.FC = () => {
 
   const [editingKey, setEditingKey] = useState<SshKeyItem | null>(null);
   const [addMenuOpen, setAddMenuOpen] = useState(false);
-  const [sidebarMode, setSidebarMode] = useState<'manual' | 'file' | null>(null);
+  const [sidebarMode, setSidebarMode] = useState<'manual' | 'file' | 'generate' | 'edit' | null>(null);
   const [manualName, setManualName] = useState('');
   const [manualPrivateKey, setManualPrivateKey] = useState('');
   const [manualPublicKey, setManualPublicKey] = useState('');
@@ -53,7 +53,7 @@ export const KeyManager: React.FC = () => {
 
   const handleCopy = async (id: string, text: string) => {
     try {
-      await navigator.clipboard.writeText(text);
+      await TauriIpcService.writeClipboardText(text);
       setCopiedKeyId(id);
       setTimeout(() => setCopiedKeyId(null), 1500);
     } catch {
@@ -94,7 +94,7 @@ export const KeyManager: React.FC = () => {
     if (!genName.trim()) return;
     await generateKey(genName.trim(), genType);
     setGenName('');
-    setShowGenerateModal(false);
+    setSidebarMode(null);
   };
 
   // Shared helper to process imported SSH private/public key files from File Picker or Drag-and-Drop
@@ -153,6 +153,7 @@ export const KeyManager: React.FC = () => {
     setEditName(key.name);
     setEditPublicKey(key.publicKey);
     setEditPrivateKey(key.privateKey);
+    setSidebarMode('edit');
   };
 
   const handleSaveEdit = async (e: React.FormEvent) => {
@@ -168,6 +169,7 @@ export const KeyManager: React.FC = () => {
 
     await saveKey(updated);
     setEditingKey(null);
+    setSidebarMode(null);
   };
 
   return (
@@ -238,7 +240,7 @@ export const KeyManager: React.FC = () => {
 
             <button
               type="button"
-              onClick={() => setShowGenerateModal(true)}
+              onClick={() => setSidebarMode('generate')}
               className="px-3.5 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold rounded-xl text-xs flex items-center space-x-1.5 transition-all shadow-md active:scale-[0.99] cursor-pointer"
             >
               <Sparkles className="w-3.5 h-3.5" />
@@ -328,7 +330,7 @@ export const KeyManager: React.FC = () => {
         </div>
       </div>
 
-      {/* Right-Hand Rounded Sidebar (Manual Input or From File) */}
+      {/* Right-Hand Rounded Sidebar (Manual Input, From File, Generate, or Edit) */}
       {sidebarMode && (
         <div className="p-1 pl-0 h-full shrink-0 flex">
           <div className="w-96 bg-slate-900 border border-slate-800 rounded-[12px] flex flex-col h-full z-20 shrink-0 shadow-md text-slate-200 overflow-hidden animate-in slide-in-from-right-4 duration-150">
@@ -336,16 +338,29 @@ export const KeyManager: React.FC = () => {
               <div className="flex items-center space-x-2">
                 {sidebarMode === 'manual' ? (
                   <FileText className="w-4 h-4 text-emerald-400" />
+                ) : sidebarMode === 'generate' ? (
+                  <Sparkles className="w-4 h-4 text-emerald-400" />
+                ) : sidebarMode === 'edit' ? (
+                  <Edit2 className="w-4 h-4 text-emerald-400" />
                 ) : (
                   <FileUp className="w-4 h-4 text-emerald-400" />
                 )}
                 <span className="text-xs font-bold text-white tracking-wide uppercase">
-                  {sidebarMode === 'manual' ? 'Manual Input Key' : 'Import Key From File'}
+                  {sidebarMode === 'manual'
+                    ? 'Manual Input Key'
+                    : sidebarMode === 'generate'
+                    ? 'Generate SSH Key Pair'
+                    : sidebarMode === 'edit'
+                    ? 'Edit SSH Key'
+                    : 'Import Key From File'}
                 </span>
               </div>
               <button
                 type="button"
-                onClick={() => setSidebarMode(null)}
+                onClick={() => {
+                  setSidebarMode(null);
+                  setEditingKey(null);
+                }}
                 className="p-1 text-slate-400 hover:text-slate-200 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
                 title="Close Sidebar"
               >
@@ -353,7 +368,127 @@ export const KeyManager: React.FC = () => {
               </button>
             </div>
 
-            {sidebarMode === 'manual' ? (
+            {sidebarMode === 'generate' ? (
+              <form
+                onSubmit={async (e) => {
+                  await handleGenerate(e);
+                  setSidebarMode(null);
+                }}
+                className="flex-1 flex flex-col overflow-y-auto p-4 space-y-4"
+              >
+                <div>
+                  <label className="text-xs font-medium text-slate-300 block mb-1">Key Name</label>
+                  <input
+                    type="text"
+                    required
+                    value={genName}
+                    onChange={(e) => setGenName(e.target.value)}
+                    placeholder="e.g. id_ed25519_production"
+                    className="w-full bg-slate-950 border border-slate-700/80 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 font-mono"
+                    autoFocus
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs font-medium text-slate-300 block mb-1.5">Algorithm</label>
+                  <div className="grid grid-cols-1 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setGenType('ed25519')}
+                      className={`py-2 px-3 text-xs font-medium rounded-xl border text-left transition-colors cursor-pointer ${
+                        genType === 'ed25519'
+                          ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/50'
+                          : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-white'
+                      }`}
+                    >
+                      Ed25519 (Recommended, fast &amp; modern)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setGenType('rsa')}
+                      className={`py-2 px-3 text-xs font-medium rounded-xl border text-left transition-colors cursor-pointer ${
+                        genType === 'rsa'
+                          ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/50'
+                          : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-white'
+                      }`}
+                    >
+                      RSA 4096-bit (Legacy compatibility)
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-end space-x-2 pt-3 border-t border-slate-800 mt-auto">
+                  <button
+                    type="button"
+                    onClick={() => setSidebarMode(null)}
+                    className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-medium transition-colors cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold rounded-xl text-xs transition-colors shadow-sm cursor-pointer"
+                  >
+                    Generate &amp; Save
+                  </button>
+                </div>
+              </form>
+            ) : sidebarMode === 'edit' && editingKey ? (
+              <form
+                onSubmit={handleSaveEdit}
+                className="flex-1 flex flex-col overflow-y-auto p-4 space-y-4"
+              >
+                <div>
+                  <label className="text-xs font-medium text-slate-300 block mb-1">Key Name</label>
+                  <input
+                    type="text"
+                    required
+                    value={editName}
+                    onChange={(e) => setEditName(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-700/80 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs font-medium text-slate-300 block mb-1">Public Key</label>
+                  <textarea
+                    rows={3}
+                    value={editPublicKey}
+                    onChange={(e) => setEditPublicKey(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-700/80 rounded-xl p-2.5 text-xs text-slate-300 font-mono focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs font-medium text-slate-300 block mb-1">Private Key</label>
+                  <textarea
+                    rows={7}
+                    value={editPrivateKey}
+                    onChange={(e) => setEditPrivateKey(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-700/80 rounded-xl p-2.5 text-xs text-emerald-300 font-mono focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+
+                <div className="flex items-center justify-end space-x-2 pt-3 border-t border-slate-800 mt-auto">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingKey(null);
+                      setSidebarMode(null);
+                    }}
+                    className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-medium transition-colors cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold rounded-xl text-xs transition-colors shadow-sm cursor-pointer"
+                  >
+                    Save Key
+                  </button>
+                </div>
+              </form>
+            ) : sidebarMode === 'manual' ? (
               <form
                 onSubmit={handleManualAddSubmit}
                 className="flex-1 flex flex-col overflow-y-auto p-4 space-y-4"
@@ -471,155 +606,6 @@ export const KeyManager: React.FC = () => {
               </div>
             )}
           </div>
-        </div>
-      )}
-
-      {/* Generate Key Modal */}
-      {showGenerateModal && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <form
-            onSubmit={handleGenerate}
-            className="w-full max-w-sm bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4 shadow-2xl"
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-white flex items-center space-x-2">
-                <Sparkles className="w-4 h-4 text-emerald-400" />
-                <span>Generate SSH Key Pair</span>
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowGenerateModal(false)}
-                className="p-1 text-slate-400 hover:text-slate-200"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div>
-              <label className="text-xs font-medium text-slate-300 block mb-1">Key Name</label>
-              <input
-                type="text"
-                required
-                value={genName}
-                onChange={(e) => setGenName(e.target.value)}
-                placeholder="e.g. id_ed25519_production"
-                className="w-full bg-slate-950 border border-slate-700 rounded-md px-3 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500 font-mono"
-                autoFocus
-              />
-            </div>
-
-            <div>
-              <label className="text-xs font-medium text-slate-300 block mb-1">Algorithm</label>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setGenType('ed25519')}
-                  className={`py-1.5 text-xs font-medium rounded border transition-colors ${
-                    genType === 'ed25519'
-                      ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/50'
-                      : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-white'
-                  }`}
-                >
-                  Ed25519 (Recommended)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setGenType('rsa')}
-                  className={`py-1.5 text-xs font-medium rounded border transition-colors ${
-                    genType === 'rsa'
-                      ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/50'
-                      : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-white'
-                  }`}
-                >
-                  RSA 4096-bit
-                </button>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-end space-x-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setShowGenerateModal(false)}
-                className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded text-xs transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="px-3.5 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold rounded text-xs transition-colors shadow-sm"
-              >
-                Generate & Save
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {/* Edit Key Modal */}
-      {editingKey && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <form
-            onSubmit={handleSaveEdit}
-            className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4 shadow-2xl"
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-white">Edit SSH Key</h3>
-              <button
-                type="button"
-                onClick={() => setEditingKey(null)}
-                className="p-1 text-slate-400 hover:text-slate-200"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div>
-              <label className="text-xs font-medium text-slate-300 block mb-1">Key Name</label>
-              <input
-                type="text"
-                required
-                value={editName}
-                onChange={(e) => setEditName(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-700 rounded-md px-3 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500"
-              />
-            </div>
-
-            <div>
-              <label className="text-xs font-medium text-slate-300 block mb-1">Public Key</label>
-              <textarea
-                rows={3}
-                value={editPublicKey}
-                onChange={(e) => setEditPublicKey(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-700 rounded-md p-2 text-xs text-white font-mono focus:outline-none focus:border-emerald-500"
-              />
-            </div>
-
-            <div>
-              <label className="text-xs font-medium text-slate-300 block mb-1">Private Key</label>
-              <textarea
-                rows={4}
-                value={editPrivateKey}
-                onChange={(e) => setEditPrivateKey(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-700 rounded-md p-2 text-xs text-white font-mono focus:outline-none focus:border-emerald-500"
-              />
-            </div>
-
-            <div className="flex items-center justify-end space-x-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setEditingKey(null)}
-                className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded text-xs transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="px-3.5 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold rounded text-xs transition-colors shadow-sm"
-              >
-                Save Key
-              </button>
-            </div>
-          </form>
         </div>
       )}
 

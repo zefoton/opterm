@@ -223,12 +223,45 @@ export interface AiMessage {
 export interface DeviceIdentity {
   deviceId: string;
   deviceName: string;
-  deviceType: 'desktop' | 'mobile' | 'laptop';
-  platform: 'windows' | 'linux' | 'macos' | 'android' | 'ios';
-  ipAddress?: string;
-  pairedAt: string;
-  lastSeen: string;
-  status: 'connected' | 'disconnected' | 'syncing';
+  platform: string;
+}
+
+export interface LinkedDeviceItem {
+  deviceId: string;
+  deviceName: string;
+  platform: string;
+  lastIp: string;
+  port: number;
+  sharedKey: string;
+  lastSyncedAt?: string;
+  lastVaultHash?: string;
+}
+
+export interface LinkedDeviceCheckResult {
+  deviceId: string;
+  online: boolean;
+  inSync: boolean;
+  localVaultHash: string;
+  remoteVaultHash?: string;
+  remoteDeviceName?: string;
+  error?: string;
+}
+
+export interface WifiSyncStatus {
+  active: boolean;
+  host: string;
+  hosts?: string[];
+  port: number;
+  pin: string;
+  qrPayload: string;
+  expiresAt: string;
+  lastSyncedAt?: string;
+  lastMergedCount: number;
+  deviceId?: string;
+  deviceName?: string;
+  platform?: string;
+  vaultHash?: string;
+  totpRemaining?: number;
 }
 
 export interface CloudUser {
@@ -282,4 +315,5 @@ export type AppView =
   | 'snippets'
   | 'net_tools'
   | 'known_hosts'
+  | 'linked_devices'
   | 'settings';
