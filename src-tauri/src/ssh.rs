@@ -236,30 +236,67 @@ impl SshManager {
             }
         };
 
-        let mut cmd = {
+        let home_dir = {
             #[cfg(target_os = "windows")]
             {
-                let mut c = CommandBuilder::new("powershell.exe");
-                c.arg("-NoLogo");
-                c
+                std::env::var_os("USERPROFILE")
+                    .map(std::path::PathBuf::from)
+                    .filter(|p| p.is_dir())
+            }
+            #[cfg(not(target_os = "windows"))]
+            {
+                std::env::var_os("HOME")
+                    .map(std::path::PathBuf::from)
+                    .filter(|p| p.is_dir())
+            }
+        };
+
+        let build_shell_cmd = |program: &str, args: &[&str]| -> CommandBuilder {
+            let mut c = CommandBuilder::new(program);
+            for a in args {
+                c.arg(a);
+            }
+            if let Some(ref dir) = home_dir {
+                c.cwd(dir);
+            }
+            c.env("TERM", "xterm-256color");
+            c.env("COLORTERM", "truecolor");
+            c
+        };
+
+        let mut child = {
+            #[cfg(target_os = "windows")]
+            {
+                match pair.slave.spawn_command(build_shell_cmd("powershell.exe", &["-NoLogo"])) {
+                    Ok(c) => c,
+                    Err(ps_err) => {
+                        let comspec = std::env::var("COMSPEC").unwrap_or_else(|_| "cmd.exe".to_string());
+                        match pair.slave.spawn_command(build_shell_cmd(&comspec, &[])) {
+                            Ok(c) => c,
+                            Err(cmd_err) => {
+                                let _ = self.app_handle.emit(
+                                    &format!("pty-status-{}", pane_id),
+                                    format!("error:Failed to spawn local shell (PowerShell: {}; CMD: {})", ps_err, cmd_err),
+                                );
+                                bail!("Failed to spawn local shell: {} / {}", ps_err, cmd_err);
+                            }
+                        }
+                    }
+                }
             }
             #[cfg(not(target_os = "windows"))]
             {
                 let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/bash".to_string());
-                CommandBuilder::new(shell)
-            }
-        };
-
-        cmd.env("TERM", "xterm-256color");
-        cmd.env("COLORTERM", "truecolor");
-
-        let child = match pair.slave.spawn_command(cmd) {
-            Ok(c) => c,
-            Err(e) => {
-                let _ = self.app_handle.emit(&format!("pty-status-{}", pane_id), "disconnected");
-                let err_msg = format!("\r\n\x1b[1;31m[OpTerm Error]\x1b[0m Failed to spawn local shell: {}\r\n", e);
-                let _ = self.app_handle.emit(&format!("pty-output-{}", pane_id), &err_msg);
-                bail!("Failed to spawn local shell: {}", e);
+                match pair.slave.spawn_command(build_shell_cmd(&shell, &[])) {
+                    Ok(c) => c,
+                    Err(e) => {
+                        let _ = self.app_handle.emit(
+                            &format!("pty-status-{}", pane_id),
+                            format!("error:Failed to spawn local shell: {}", e),
+                        );
+                        bail!("Failed to spawn local shell: {}", e);
+                    }
+                }
             }
         };
         drop(pair.slave);
@@ -267,6 +304,11 @@ impl SshManager {
         let mut reader = match pair.master.try_clone_reader() {
             Ok(r) => r,
             Err(e) => {
+                let _ = child.kill();
+                let _ = self.app_handle.emit(
+                    &format!("pty-status-{}", pane_id),
+                    format!("error:Failed to attach PTY reader: {}", e),
+                );
                 bail!("Failed to attach PTY reader: {}", e);
             }
         };
@@ -274,6 +316,11 @@ impl SshManager {
         let writer = match pair.master.take_writer() {
             Ok(w) => w,
             Err(e) => {
+                let _ = child.kill();
+                let _ = self.app_handle.emit(
+                    &format!("pty-status-{}", pane_id),
+                    format!("error:Failed to attach PTY writer: {}", e),
+                );
                 bail!("Failed to attach PTY writer: {}", e);
             }
         };
@@ -485,6 +532,7 @@ async fn run_pure_rust_ssh_session(
     };
 
     // Authenticate in-memory (Zero temporary .pem files on disk!)
+    const STEP_TIMEOUT: Duration = Duration::from_secs(15);
     let mut authenticated = false;
     let mut last_auth_err: Option<String> = None;
 
@@ -503,24 +551,24 @@ async fn run_pure_rust_ssh_session(
                     Ok(priv_key) => {
                         let key_arc = Arc::new(priv_key);
                         let rsa_hash = if key_arc.algorithm().is_rsa() {
-                            match handle.best_supported_rsa_hash().await {
-                                Ok(Some(alg)) => alg,
+                            match tokio::time::timeout(STEP_TIMEOUT, handle.best_supported_rsa_hash()).await {
+                                Ok(Ok(Some(alg))) => alg,
                                 _ => Some(russh::keys::HashAlg::Sha256),
                             }
                         } else {
                             None
                         };
                         let key_with_alg = russh::keys::PrivateKeyWithHashAlg::new(key_arc.clone(), rsa_hash);
-                        match handle.authenticate_publickey(&host.username, key_with_alg).await {
-                            Ok(russh::client::AuthResult::Success) => {
+                        match tokio::time::timeout(STEP_TIMEOUT, handle.authenticate_publickey(&host.username, key_with_alg)).await {
+                            Ok(Ok(russh::client::AuthResult::Success)) => {
                                 authenticated = true;
                             }
-                            Ok(_) => {
+                            Ok(Ok(_)) => {
                                 // Fallback for legacy RSA servers if sha2-256/512 was rejected
                                 if key_arc.algorithm().is_rsa() && rsa_hash.is_some() {
                                     let legacy_key = russh::keys::PrivateKeyWithHashAlg::new(key_arc, None);
-                                    if let Ok(russh::client::AuthResult::Success) =
-                                        handle.authenticate_publickey(&host.username, legacy_key).await
+                                    if let Ok(Ok(russh::client::AuthResult::Success)) =
+                                        tokio::time::timeout(STEP_TIMEOUT, handle.authenticate_publickey(&host.username, legacy_key)).await
                                     {
                                         authenticated = true;
                                     }
@@ -531,8 +579,11 @@ async fn run_pure_rust_ssh_session(
                                     );
                                 }
                             }
-                            Err(e) => {
+                            Ok(Err(e)) => {
                                 last_auth_err = Some(format!("SSH Key authentication error: {}", e));
+                            }
+                            Err(_) => {
+                                last_auth_err = Some("SSH Key authentication timed out while waiting for server response.".to_string());
                             }
                         }
                     }
@@ -553,27 +604,33 @@ async fn run_pure_rust_ssh_session(
     if !authenticated {
         if let Some(ref pwd) = host.password {
             if !pwd.is_empty() {
-                if let Ok(russh::client::AuthResult::Success) =
-                    handle.authenticate_password(&host.username, pwd).await
-                {
-                    authenticated = true;
-                } else if let Ok(mut resp) =
-                    handle.authenticate_keyboard_interactive_start(&host.username, None::<String>).await
-                {
-                    for _ in 0..3 {
-                        match resp {
-                            russh::client::KeyboardInteractiveAuthResponse::Success => {
-                                authenticated = true;
-                                break;
-                            }
-                            russh::client::KeyboardInteractiveAuthResponse::Failure { .. } => {
-                                break;
-                            }
-                            russh::client::KeyboardInteractiveAuthResponse::InfoRequest { prompts, .. } => {
-                                let answers = vec![pwd.clone(); prompts.len()];
-                                match handle.authenticate_keyboard_interactive_respond(answers).await {
-                                    Ok(next_resp) => resp = next_resp,
-                                    Err(_) => break,
+                match tokio::time::timeout(STEP_TIMEOUT, handle.authenticate_password(&host.username, pwd)).await {
+                    Ok(Ok(russh::client::AuthResult::Success)) => {
+                        authenticated = true;
+                    }
+                    Err(_) => {
+                        last_auth_err = Some("Password authentication timed out while waiting for server response.".to_string());
+                    }
+                    _ => {
+                        if let Ok(Ok(mut resp)) =
+                            tokio::time::timeout(STEP_TIMEOUT, handle.authenticate_keyboard_interactive_start(&host.username, None::<String>)).await
+                        {
+                            for _ in 0..3 {
+                                match resp {
+                                    russh::client::KeyboardInteractiveAuthResponse::Success => {
+                                        authenticated = true;
+                                        break;
+                                    }
+                                    russh::client::KeyboardInteractiveAuthResponse::Failure { .. } => {
+                                        break;
+                                    }
+                                    russh::client::KeyboardInteractiveAuthResponse::InfoRequest { prompts, .. } => {
+                                        let answers = vec![pwd.clone(); prompts.len()];
+                                        match tokio::time::timeout(STEP_TIMEOUT, handle.authenticate_keyboard_interactive_respond(answers)).await {
+                                            Ok(Ok(next_resp)) => resp = next_resp,
+                                            _ => break,
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -599,10 +656,15 @@ async fn run_pure_rust_ssh_session(
     }
 
     // Open interactive SSH session channel
-    let mut channel = match handle.channel_open_session().await {
-        Ok(c) => c,
-        Err(e) => {
+    let mut channel = match tokio::time::timeout(STEP_TIMEOUT, handle.channel_open_session()).await {
+        Ok(Ok(c)) => c,
+        Ok(Err(e)) => {
             let _ = app_handle.emit(&status_event, format!("error:Failed to open SSH session channel: {}", e));
+            cleanup_remote_session(&panes, &pane_id);
+            return;
+        }
+        Err(_) => {
+            let _ = app_handle.emit(&status_event, "error:Timed out opening SSH session channel.");
             cleanup_remote_session(&panes, &pane_id);
             return;
         }
@@ -611,22 +673,40 @@ async fn run_pure_rust_ssh_session(
     // Request xterm-256color PTY with exact dimensions
     let pixel_width = (cols as u32) * 9;
     let pixel_height = (rows as u32) * 18;
-    if let Err(e) = channel
-        .request_pty(false, "xterm-256color", cols as u32, rows as u32, pixel_width, pixel_height, &[])
-        .await
+    match tokio::time::timeout(
+        STEP_TIMEOUT,
+        channel.request_pty(false, "xterm-256color", cols as u32, rows as u32, pixel_width, pixel_height, &[]),
+    )
+    .await
     {
-        let _ = app_handle.emit(&status_event, format!("error:Failed to allocate remote PTY: {}", e));
-        cleanup_remote_session(&panes, &pane_id);
-        return;
+        Ok(Ok(())) => {}
+        Ok(Err(e)) => {
+            let _ = app_handle.emit(&status_event, format!("error:Failed to allocate remote PTY: {}", e));
+            cleanup_remote_session(&panes, &pane_id);
+            return;
+        }
+        Err(_) => {
+            let _ = app_handle.emit(&status_event, "error:Timed out allocating remote PTY.");
+            cleanup_remote_session(&panes, &pane_id);
+            return;
+        }
     }
 
-    let _ = channel.set_env(false, "COLORTERM", "truecolor").await;
+    let _ = tokio::time::timeout(Duration::from_secs(3), channel.set_env(false, "COLORTERM", "truecolor")).await;
 
     // Request interactive shell
-    if let Err(e) = channel.request_shell(true).await {
-        let _ = app_handle.emit(&status_event, format!("error:Failed to start remote shell: {}", e));
-        cleanup_remote_session(&panes, &pane_id);
-        return;
+    match tokio::time::timeout(STEP_TIMEOUT, channel.request_shell(true)).await {
+        Ok(Ok(())) => {}
+        Ok(Err(e)) => {
+            let _ = app_handle.emit(&status_event, format!("error:Failed to start remote shell: {}", e));
+            cleanup_remote_session(&panes, &pane_id);
+            return;
+        }
+        Err(_) => {
+            let _ = app_handle.emit(&status_event, "error:Timed out starting remote interactive shell.");
+            cleanup_remote_session(&panes, &pane_id);
+            return;
+        }
     }
 
     if let Some(ref script) = host.startup_script {

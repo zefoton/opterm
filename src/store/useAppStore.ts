@@ -496,7 +496,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   // === Terminal Operations ===
   openLocalTerminal: () => {
-    const localHost = get().hosts.find((h) => h.id === 'host-local' || h.name.toLowerCase().includes('local')) || {
+    const localHost = get().hosts.find((h) => h.id === 'host-local') || {
       id: 'host-local',
       name: 'Local Shell (Workstation)',
       hostname: '127.0.0.1',

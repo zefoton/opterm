@@ -65,6 +65,8 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
   // SSH Seamless Auto-reconnection state
   const [autoReconnectSec, setAutoReconnectSec] = useState<number | null>(null);
   const autoReconnectTimerRef = useRef<number | null>(null);
+  const hasEverConnectedRef = useRef<boolean>(false);
+  const reconnectAttemptsRef = useRef<number>(0);
 
   const cancelAutoReconnect = () => {
     if (autoReconnectTimerRef.current !== null) {
@@ -76,6 +78,11 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
 
   const triggerAutoReconnect = () => {
     if (autoReconnectTimerRef.current !== null) return;
+    if (!hasEverConnectedRef.current || reconnectAttemptsRef.current >= 3) {
+      setLastError((prev) => prev || 'Remote SSH session closed by server.');
+      return;
+    }
+    reconnectAttemptsRef.current += 1;
     let countdown = 5;
     setAutoReconnectSec(countdown);
     autoReconnectTimerRef.current = window.setInterval(() => {
@@ -493,6 +500,8 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
       unlistenStatus = await TauriIpcService.listenPtyStatus(paneId, (status: string) => {
         if (isDisposed) return;
         if (status === 'connected') {
+          hasEverConnectedRef.current = true;
+          reconnectAttemptsRef.current = 0;
           setStatusText('connected');
           setDismissedError(false);
           cancelAutoReconnect();
@@ -1081,6 +1090,55 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
                   className="px-4 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-300 font-semibold text-xs transition-colors cursor-pointer"
                 >
                   Cancel
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* In-Terminal Local Shell Error Overlay */}
+        {statusText === 'disconnected' && isLocalHost && lastError && !dismissedError && (
+          <div className="absolute inset-0 bg-[#0B0F1A] flex items-center justify-center p-6 z-20 animate-in fade-in duration-150">
+            <div className="w-full max-w-md bg-slate-900/95 border border-rose-500/40 rounded-2xl p-5 shadow-2xl space-y-4 text-left">
+              <div className="flex items-start justify-between pb-3 border-b border-slate-800">
+                <div className="flex items-center space-x-3">
+                  <div className="w-10 h-10 rounded-xl bg-slate-950 border border-rose-500/40 flex items-center justify-center shrink-0">
+                    <OsDistroIcon distro="local" size={24} />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-white">Local Shell Failed to Start</h3>
+                    <p className="text-[11px] font-mono text-slate-400">Workstation PTY Error</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDismissedError(true)}
+                  className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/25 text-rose-300 text-xs font-mono break-words">
+                {lastError}
+              </div>
+              <div className="flex items-center justify-end space-x-2 pt-2 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLastError(null);
+                    setDismissedError(false);
+                    setReconnectNonce((n) => n + 1);
+                  }}
+                  className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs cursor-pointer"
+                >
+                  Retry Local Shell
+                </button>
+                <button
+                  type="button"
+                  onClick={() => closePane(paneId)}
+                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs cursor-pointer"
+                >
+                  Close
                 </button>
               </div>
             </div>
