@@ -507,6 +507,9 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
           cancelAutoReconnect();
           requestAnimationFrame(() => {
             syncDimensions(true);
+            if (useAppStore.getState().activePaneId === paneId) {
+              term.focus();
+            }
           });
         } else if (status === 'connecting') {
           setStatusText('connecting');
@@ -601,6 +604,9 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
           if (ok) {
             requestAnimationFrame(() => {
               syncDimensions(true);
+              if (useAppStore.getState().activePaneId === paneId) {
+                term.focus();
+              }
             });
           }
         }
@@ -701,7 +707,7 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
     paneId,
   ]);
 
-  // Instant fit & resize on tab activation or drawer toggle
+  // Instant fit, resize & focus restore on tab activation, pane focus, or drawer toggle
   useEffect(() => {
     const doRefit = () => {
       try {
@@ -714,6 +720,9 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
             termRef.current.cols,
             termRef.current.rows
           ).catch(() => {});
+          if (isFocused && statusText === 'connected') {
+            termRef.current.focus();
+          }
         }
       } catch {
         // ignore
@@ -728,7 +737,7 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
       clearTimeout(timer);
       clearTimeout(settleTimer);
     };
-  }, [activeTabId, paneId, contextualDrawer.isOpen]);
+  }, [activeTabId, paneId, isFocused, statusText, contextualDrawer.isOpen]);
 
   const handleReconnect = async (e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
@@ -785,7 +794,12 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
 
   return (
     <div
-      onClick={() => setActivePaneId(paneId)}
+      onClick={() => {
+        setActivePaneId(paneId);
+        if (statusText === 'connected' && !termRef.current?.hasSelection()) {
+          termRef.current?.focus();
+        }
+      }}
       style={{
         borderColor: isFocused ? 'var(--accent-color)' : 'var(--border-color)',
         backgroundColor: getTerminalTheme(settings.theme).background,

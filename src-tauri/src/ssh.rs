@@ -325,6 +325,13 @@ impl SshManager {
             }
         };
 
+        let _ = pair.master.resize(PtySize {
+            rows: safe_rows,
+            cols: safe_cols,
+            pixel_width: 0,
+            pixel_height: 0,
+        });
+
         {
             let mut panes = self.panes.lock();
             panes.insert(
