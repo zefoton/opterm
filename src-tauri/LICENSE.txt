@@ -50,7 +50,7 @@ Tunduk pada Undang-Undang Republik Indonesia Nomor 27 Tahun 2022 (UU PDP)
 ================================================================================
 
 1. PRINSIP UTAMA: ZERO-TELEMETRY & ZERO-KNOWLEDGE
-1.1. Tanpa Pelacakan (Zero-Telemetry):
+1.1. Tanpa Pelacakan (Zero-Telemetry):masih sama 
 OpTerm TIDAK MENGUMPULKAN, TIDAK MELACAK, dan TIDAK MENGIRIMKAN riwayat pengetikan (keystrokes), perintah terminal, aktivitas SSH, file SFTP, maupun data analitik pengguna ke server Zefoton Technologies atau pihak ketiga mana pun.
 1.2. Zero-Knowledge Local Storage:
 Seluruh informasi sensitif disimpan secara eksklusif di penyimpanan lokal perangkat keras Anda menggunakan standar enkripsi simetris terotentikasi (AES-256-GCM / ChaCha20-Poly1305) dengan penurunan kunci memori-tinggi Argon2id.

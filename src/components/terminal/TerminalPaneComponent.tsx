@@ -314,18 +314,6 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
     term.open(containerRef.current);
 
     let webglAddon: WebglAddon | null = null;
-    try {
-      webglAddon = new WebglAddon();
-      webglAddon.onContextLoss(() => {
-        console.warn('[Terminal] WebGL context lost. Gracefully falling back to standard 2D canvas.');
-        webglAddon?.dispose();
-        webglAddon = null;
-      });
-      term.loadAddon(webglAddon);
-    } catch (e) {
-      console.warn('[Terminal] WebGL unavailable or context limit exceeded. Using 2D canvas.', e);
-      webglAddon = null;
-    }
 
     termRef.current = term;
     fitAddonRef.current = fitAddon;
@@ -494,8 +482,24 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
 
       if (isDisposed) return;
 
-      // Measure & fit terminal BEFORE opening the SSH stream so initial prompt has exact width
+      // Measure & fit terminal BEFORE loading WebGL and opening the SSH stream so canvas has exact non-zero dimensions
       const { cols, rows } = syncDimensions(false);
+
+      if (!webglAddon && containerRef.current && containerRef.current.clientWidth > 0) {
+        try {
+          webglAddon = new WebglAddon();
+          webglAddon.onContextLoss(() => {
+            console.warn('[Terminal] WebGL context lost. Gracefully falling back to standard 2D canvas.');
+            webglAddon?.dispose();
+            webglAddon = null;
+          });
+          term.loadAddon(webglAddon);
+          term.refresh(0, term.rows - 1);
+        } catch (e) {
+          console.warn('[Terminal] WebGL unavailable or context limit exceeded. Using 2D canvas.', e);
+          webglAddon = null;
+        }
+      }
 
       unlistenStatus = await TauriIpcService.listenPtyStatus(paneId, (status: string) => {
         if (isDisposed) return;
@@ -628,11 +632,13 @@ export const TerminalPaneComponent: React.FC<TerminalPaneProps> = ({
     };
 
     const dataDisposable = term.onData((data) => {
-      // Prevent xterm.js terminal query responses (DA1/DA2/CPR) from leaking as R1;2c on split
-      const cleaned = data
-        .replace(/\x1b\[\?[0-9;]*c/g, '')
-        .replace(/\x1b\[>[0-9;]*c/g, '')
-        .replace(/\x1b\[[0-9]+;[0-9]+R/g, '');
+      // Preserve CPR (\x1b[row;colR) for local ConPTY (PSEUDOCONSOLE_INHERIT_CURSOR waits for it to unblock output)
+      const cleaned = isLocalHost
+        ? data.replace(/\x1b\[\?[0-9;]*c/g, '').replace(/\x1b\[>[0-9;]*c/g, '')
+        : data
+            .replace(/\x1b\[\?[0-9;]*c/g, '')
+            .replace(/\x1b\[>[0-9;]*c/g, '')
+            .replace(/\x1b\[[0-9]+;[0-9]+R/g, '');
       if (!cleaned) return;
 
       const state = useAppStore.getState();

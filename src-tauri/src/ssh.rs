@@ -400,18 +400,24 @@ impl SshManager {
                 }
             }
 
-            {
+            let (writer, master, mut child) = {
                 let mut panes = panes_out.lock();
                 if let Some(session) = panes.get_mut(&pane_id_out) {
                     session.is_connected = false;
-                    session.pty_writer = None;
-                    session.pty_master = None;
-                    if let Some(ref mut c) = session.pty_child {
-                        let _ = c.kill();
-                    }
-                    session.pty_child = None;
+                    (
+                        session.pty_writer.take(),
+                        session.pty_master.take(),
+                        session.pty_child.take(),
+                    )
+                } else {
+                    (None, None, None)
                 }
+            };
+            drop(writer);
+            if let Some(ref mut c) = child {
+                let _ = c.kill();
             }
+            drop(master);
 
             let _ = app_handle_out.emit(&status_event, "disconnected");
             let exit_note = "\r\n\x1b[2m[Session disconnected]\x1b[0m\r\n";
@@ -463,14 +469,22 @@ impl SshManager {
     }
 
     pub async fn close_session(&self, pane_id: &str) -> Result<()> {
-        let mut panes = self.panes.lock();
-        if let Some(mut session) = panes.remove(pane_id) {
+        let session = {
+            let mut panes = self.panes.lock();
+            panes.remove(pane_id)
+        };
+        if let Some(mut session) = session {
             if let Some(ref tx) = session.remote_tx {
                 let _ = tx.send(RemoteControlMsg::Close);
             }
-            if let Some(ref mut child) = session.pty_child {
-                let _ = child.kill();
-            }
+            // Detached OS thread: never block panes mutex, Tokio runtime, or app exit on Windows ClosePseudoConsole()
+            std::thread::spawn(move || {
+                drop(session.pty_writer.take());
+                if let Some(ref mut child) = session.pty_child {
+                    let _ = child.kill();
+                }
+                drop(session.pty_master.take());
+            });
         }
         Ok(())
     }
@@ -995,5 +1009,77 @@ fn detect_distro_from_banner(text: &str) -> Option<&'static str> {
         Some("macos")
     } else {
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_local_pty_spawns_and_outputs_and_closes_cleanly() {
+        let pty_system = native_pty_system();
+        let pair = pty_system
+            .openpty(PtySize {
+                rows: 24,
+                cols: 80,
+                pixel_width: 0,
+                pixel_height: 0,
+            })
+            .expect("openpty should succeed");
+
+        #[cfg(target_os = "windows")]
+        let mut cmd = {
+            let mut c = CommandBuilder::new("cmd.exe");
+            c.args(["/C", "echo OPTERM_PTY_OK"]);
+            c
+        };
+        #[cfg(not(target_os = "windows"))]
+        let mut cmd = {
+            let mut c = CommandBuilder::new("/bin/sh");
+            c.args(["-c", "echo OPTERM_PTY_OK"]);
+            c
+        };
+        cmd.env("TERM", "xterm-256color");
+
+        let mut child = pair.slave.spawn_command(cmd).expect("spawn_command should succeed");
+        drop(pair.slave);
+
+        let mut reader = pair.master.try_clone_reader().expect("try_clone_reader");
+        let mut writer = pair.master.take_writer().expect("take_writer");
+        // Windows ConPTY with PSEUDOCONSOLE_INHERIT_CURSOR waits for CPR reply (\x1b[1;1R) to unblock stdout
+        let _ = writer.write_all(b"\x1b[1;1R");
+        let _ = writer.flush();
+
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let mut buf = [0u8; 4096];
+            let mut collected = String::new();
+            let mut sent = false;
+            while let Ok(n) = reader.read(&mut buf) {
+                if n == 0 {
+                    break;
+                }
+                collected.push_str(&String::from_utf8_lossy(&buf[..n]));
+                if !sent && collected.contains("OPTERM_PTY_OK") {
+                    sent = true;
+                    let _ = tx.send(collected.clone());
+                }
+            }
+            if !sent {
+                let _ = tx.send(collected);
+            }
+        });
+
+        let out = rx
+            .recv_timeout(Duration::from_secs(5))
+            .expect("PTY should emit output within 5s");
+        assert!(out.contains("OPTERM_PTY_OK"), "unexpected PTY output: {}", out);
+
+        drop(writer);
+        let _ = child.kill();
+        std::thread::spawn(move || {
+            drop(pair.master);
+        });
     }
 }
